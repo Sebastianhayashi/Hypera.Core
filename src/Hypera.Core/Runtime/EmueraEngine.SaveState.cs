@@ -147,11 +147,7 @@ public sealed partial class EmueraEngine
         {
             return SaveStateRestoreResult.Failure(
                 SaveStateRestoreFailureReason.PluginMismatch,
-                HyperaLocalizer.Default.Format(
-                    "diag.savestate_plugin_mismatch",
-                    cultureCode: null,
-                    "This save state was made inside plugin code, so it needs the same plugins. {0}",
-                    difference),
+                EngineText.Of("diag.savestate_plugin_mismatch", difference),
                 state.Metadata);
         }
 

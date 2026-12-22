@@ -637,6 +637,30 @@ public sealed partial class EmueraEngine : IDisposable
         return CodeOf(frame).SourceMap.TryLookup(Math.Max(0, frame.ProgramCounter - 1), out location);
     }
 
+    /// <summary>
+    /// The fault that stopped the engine as a user reads it, with its place in the script, in the game or in a
+    /// plugin; null while the engine has not faulted.
+    /// </summary>
+    public string? DescribeFault()
+    {
+        if (FaultException is not { } fault)
+        {
+            return null;
+        }
+
+        // A fault in a plugin names the plugin and the place itself.
+        if (fault is PluginFaultException)
+        {
+            return fault.Message;
+        }
+
+        using var language = EngineText.Use(Language);
+        IReadOnlyList<SourceLocation> trace = GetSourceStackTrace();
+        return trace.Count > 0
+            ? EngineText.Of("diag.runtime.fault_at", fault.Message, trace[0].DisplayName, trace[0].LineNo)
+            : fault.Message;
+    }
+
     public IReadOnlyList<SourceLocation> GetSourceStackTrace()
     {
         var locations = new List<SourceLocation>(_callStack.Count);

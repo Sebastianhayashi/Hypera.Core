@@ -129,6 +129,32 @@ public sealed class PluginPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void SavesAndReplays_AreRefusedInTheLanguageOfTheEnginesUser()
+    {
+        PluginPackage alice = Waiting("alice.wait");
+        using HyperaGameHost first = Game("@MAIN\nGO\n", Go, [alice]);
+        Start(first);
+        using HyperaGameHost without = Game("@MAIN\nGO\n", Go, []);
+        without.Engine.Language = "zh-CN";
+
+        string? save = without.Engine.ImportSaveState(first.Engine.ExportSaveState()).ErrorMessage;
+
+        Assert.Equal(
+            "此即时存档是在插件代码运行中制作的，需要完全相同的插件。需要插件 'alice.wait' 版本 1.0.0，但现在没有启用。请把插件恢复到当时的状态，或读取普通存档。",
+            save);
+
+        PluginPackage old = _kit.Plugin("alice.rec", "@H\nPRINTFORML %HPR_ENV_HOST%\n", ["GO()=H"]);
+        ReplayTape tape = ReplayCodec.Deserialize(RecordHost(out _, old));
+        using HyperaGameHost other = Game(HostScript, Go, [_kit.Plugin("alice.rec", "@H\nPRINTL new\n", ["GO()=H"], version: "2.0.0")]);
+        other.Engine.Language = "en";
+        using var player = new ReplayPlayer(other.Engine, tape);
+
+        Assert.Equal(
+            "This replay was recorded with other plugins. Plugin 'alice.rec' version 1.0.0 is needed, and version 2.0.0 in use has other code. Switch the plugins back to what they were, then play it again.",
+            player.Initialize().Divergence?.Message);
+    }
+
+    [Fact]
     public void SaveState_InsideAPlugin_DoesNotMindAPluginAddedInFront_OnlyWhenNoneWasRunning()
     {
         PluginPackage alice = Waiting("alice.wait");

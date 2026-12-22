@@ -22,12 +22,12 @@ public sealed record PluginStamp(string Id, string Version, string Fingerprint)
             PluginStamp? now = current.FirstOrDefault(p => p.Id == saved.Id);
             if (now is null)
             {
-                return Format("diag.plugin_differs.missing", "Plugin '{0}' version {1} is needed and is not in use.", saved.Id, saved.Version);
+                return EngineText.Of("diag.plugin_differs.missing", saved.Id, saved.Version);
             }
 
             if (now.Fingerprint != saved.Fingerprint)
             {
-                return Format("diag.plugin_differs.changed", "Plugin '{0}' version {1} is needed, and version {2} in use has other code.", saved.Id, saved.Version, now.Version);
+                return EngineText.Of("diag.plugin_differs.changed", saved.Id, saved.Version, now.Version);
             }
         }
 
@@ -35,7 +35,7 @@ public sealed record PluginStamp(string Id, string Version, string Fingerprint)
         {
             if (!recorded.Any(p => p.Id == now.Id))
             {
-                return Format("diag.plugin_differs.added", "Plugin '{0}' version {1} is in use and was not then.", now.Id, now.Version);
+                return EngineText.Of("diag.plugin_differs.added", now.Id, now.Version);
             }
         }
 
@@ -43,13 +43,10 @@ public sealed record PluginStamp(string Id, string Version, string Fingerprint)
         {
             if (i >= current.Count || recorded[i].Id != current[i].Id)
             {
-                return Format("diag.plugin_differs.order", "Plugin '{0}' version {1} is at another place in the plugin order.", recorded[i].Id, recorded[i].Version);
+                return EngineText.Of("diag.plugin_differs.order", recorded[i].Id, recorded[i].Version);
             }
         }
 
         return null;
     }
-
-    private static string Format(string key, string fallback, params string[] args) =>
-        HyperaLocalizer.Default.Format(key, cultureCode: null, fallback, args);
 }
