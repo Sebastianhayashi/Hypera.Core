@@ -22,7 +22,12 @@ public sealed partial class EmueraEngine
 
     internal bool FunctionExists(string name, Plugins.PluginUnit? asker) =>
         !string.IsNullOrWhiteSpace(name) &&
-        (TryFindFunction(asker, name.Trim(), out _) || _eventGroupsByName.ContainsKey(name.Trim()));
+        (TryFindFunction(asker, name.Trim(), out _) || EventGroup(asker, name.Trim()) is not null);
+
+    /// <summary>The event functions that a name means to <paramref name="asker"/>: its own first, then the game's.</summary>
+    private EventFunctionGroup? EventGroup(Plugins.PluginUnit? asker, string name) =>
+        asker is not null && asker.Events.TryGetValue(name, out EventFunctionGroup? own) ? own
+        : _eventGroupsByName.GetValueOrDefault(name);
 
     /// <summary>A plugin finds its own functions first and then the game's; the game finds only its own.</summary>
     internal bool TryFindFunction(Plugins.PluginUnit? asker, string name, out int functionId) =>
@@ -154,14 +159,18 @@ public sealed partial class EmueraEngine
         return true;
     }
 
-    internal bool TryPushEventGroup(string eventName)
+    internal bool TryPushEventGroup(string eventName, Plugins.PluginUnit? asker = null)
     {
-        if (!_eventGroupsByName.TryGetValue(eventName, out EventFunctionGroup? grp) || grp.OrderedHandlers.IsEmpty)
+        if (EventGroup(asker, eventName) is not { } grp || grp.OrderedHandlers.IsEmpty)
         {
             return false;
         }
 
-        var cursor = new EventDispatchCursor(eventName, grp.OrderedHandlers, _callStack.Count);
+        Plugins.PluginUnit? owner = asker is not null && asker.Events.ContainsKey(eventName) ? asker : null;
+        var cursor = new EventDispatchCursor(owner?.LinkedName(eventName) ?? eventName, grp.OrderedHandlers, _callStack.Count)
+        {
+            FunctionBase = owner?.FunctionBase ?? 0,
+        };
         if (!cursor.TryAdvance(0L, isFirstAdvance: true, out EventHandlerEntry first))
         {
             return false;
@@ -174,7 +183,8 @@ public sealed partial class EmueraEngine
 
     internal void InvokeScriptCallEvent(string eventName, bool isJump = false)
     {
-        if (_eventGroupsByName.ContainsKey(eventName))
+        Plugins.PluginUnit? asker = RunningPlugin;
+        if (EventGroup(asker, eventName) is not null)
         {
             if (_callStack.Count > 0)
             {
@@ -187,7 +197,7 @@ public sealed partial class EmueraEngine
                 }
             }
 
-            TryPushEventGroup(eventName);
+            TryPushEventGroup(eventName, asker);
             return;
         }
 
@@ -227,7 +237,11 @@ public sealed partial class EmueraEngine
 
         // Fast path: check normal functions FIRST (99.9%+ of CALLFORM/TRYCALLFORM calls),
         // only touching _eventGroupsByName if not found in _functionsByName.
-        if (TryFindFunction(caller.Owner, targetName, out int fnId))
+        Plugins.PluginUnit? asker = caller.Owner;
+
+        // A plugin's event functions come before a function of the game, as its other functions do.
+        bool ownEvent = asker is not null && asker.Events.ContainsKey(targetName) && !asker.Functions.ContainsKey(targetName);
+        if (!ownEvent && TryFindFunction(asker, targetName, out int fnId))
         {
             FunctionDescriptor target = Module.Functions[fnId];
             if (target.IsMethodFunction != isMethodCall)
@@ -246,7 +260,7 @@ public sealed partial class EmueraEngine
             return;
         }
 
-        if (_eventGroupsByName.ContainsKey(targetName))
+        if (EventGroup(asker, targetName) is not null)
         {
             if (!(caller.Owner?.Options ?? Module.CompilerOptions).CompatiCallEvent)
             {
@@ -269,7 +283,7 @@ public sealed partial class EmueraEngine
                     ReturnFrameToPool(popped);
                 }
 
-                TryPushEventGroup(targetName);
+                TryPushEventGroup(targetName, asker);
                 return;
             }
         }

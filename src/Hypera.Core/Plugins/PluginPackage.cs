@@ -27,7 +27,7 @@ public sealed class PluginPackage
     public const string Extension = ".hpx";
     internal const string BytecodeFileName = "plugin.heb";
 
-    private PluginPackage(
+    internal PluginPackage(
         string location,
         PluginManifest manifest,
         BytecodeModule module,
@@ -59,7 +59,10 @@ public sealed class PluginPackage
     internal byte[] ManifestBytes { get; }
     internal byte[] Bytecode { get; }
 
-    /// <summary>Opens a plugin folder or a <c>.hpx</c> file. Problems are returned, not thrown.</summary>
+    /// <summary>
+    /// Opens a plugin folder or a <c>.hpx</c> file. Problems are returned, not thrown. Every way of opening refuses
+    /// a plugin that no game could link.
+    /// </summary>
     public static PluginLoadResult Open(string path) => Open(path, keepInformation: false);
 
     /// <summary>
@@ -353,6 +356,11 @@ public sealed class PluginPackage
         PluginPackage? package = problems.HasErrors()
             ? null
             : new PluginPackage(location, manifest, module, manifestBytes, bytecode, problems);
+        if (package is not null && PluginLinker.Rehearse(package) is { } defect)
+        {
+            return new(location, null, manifest.Id, problems.Add(defect));
+        }
+
         return new(location, package, manifest.Id, problems);
     }
 }

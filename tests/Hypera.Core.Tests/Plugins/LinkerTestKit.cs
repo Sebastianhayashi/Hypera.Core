@@ -1,9 +1,14 @@
 using System.Text;
+using Hypera.Bytecode;
 using Hypera.Compiler;
+using Hypera.Diagnostics;
+using Hypera.Persistence;
 using Hypera.Configuration;
+using Hypera.Data;
 using Hypera.Plugins;
 using Hypera.Rendering;
 using Hypera.Runtime;
+using Hypera.VirtualFs;
 using Hypera.Tests.Compiler;
 using Xunit;
 using static Hypera.Tests.Plugins.PluginTestDirectory;
@@ -35,6 +40,49 @@ internal sealed class LinkerTestKit : IDisposable
         PluginLoadResult loaded = PluginPackage.Open(root);
         Assert.True(loaded.Package is not null, string.Join("\n", loaded.Problems.Select(p => p.ToString())));
         return loaded.Package;
+    }
+
+    /// <summary>A plugin compiled with other options than a folder gets, as the bytes of a <c>.hpx</c> file.</summary>
+    public static PluginPackage Compiled(
+        string id, CompilerOptions options, string script, string[]? instructions = null, string? header = null) =>
+        Packed(id, Module(options, script, header), instructions);
+
+    public static BytecodeModule Module(CompilerOptions options, string script, string? header = null)
+    {
+        var vfs = new CompilerMemoryVfs();
+        if (header is not null)
+        {
+            vfs.AddFile("ERB/MAIN.ERH", header);
+        }
+
+        vfs.AddFile("ERB/MAIN.ERB", script);
+        options = options with { IgnoreUncalledFunction = false, SearchSubdirectory = true, SortWithFilename = true };
+        ConfigLoadResult config = ConfigLoader.Default.LoadFromText(null, null, null) with { CompilerOptions = options };
+        CompilationResult compiled = new ErbProjectCompiler(options, new CompilerExternalContext { IsPluginUnit = true }, config)
+            .CompileProject(vfs, throwOnError: false);
+        Assert.DoesNotContain(compiled.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        return compiled.Module;
+    }
+
+    public static PluginPackage Packed(string id, BytecodeModule module, string[]? instructions = null)
+    {
+        byte[] manifest = Encoding.UTF8.GetBytes(
+            Manifest(id, instructions: string.Join(",", (instructions ?? []).Select(Instruction))));
+        PluginLoadResult loaded = PluginPackage.Open(new MemoryStream(Hpx(manifest, BytecodeSerializer.Serialize(module))), id + ".hpx");
+        Assert.True(loaded.Package is not null, string.Join("\n", loaded.Problems.Select(p => p.ToString())));
+        return loaded.Package;
+    }
+
+    public static byte[] Hpx(byte[] manifest, byte[] bytecode)
+    {
+        using var output = new MemoryStream();
+        HepPackageWriter.PackEntriesV2(
+            [(PluginManifest.FileName, manifest), (PluginPackage.BytecodeFileName, bytecode)],
+            output,
+            new HepWriteOptions { BuiltAtUtc = DateTimeOffset.UnixEpoch, UseAutoDictionary = false },
+            includesPrebuiltBytecode: true,
+            prebuiltBytecodeVirtualPath: PluginPackage.BytecodeFileName);
+        return output.ToArray();
     }
 
     private static string Instruction(string declaration)
