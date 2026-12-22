@@ -89,12 +89,12 @@ public sealed partial class ErbProjectCompiler
         return compiler.CompileProject(vfs, throwOnError: true).Module;
     }
 
-    /// <summary>
-    /// Runs the 4-pass static compilation pipeline on <paramref name="vfs"/>.
-    /// </summary>
     /// <summary>Only tests set this, to run their games from the <c>.heb</c> file instead of from the compiler's memory.</summary>
     internal static AsyncLocal<Func<CompilationResult, CompilerExternalContext, CompilationResult>?> ThroughFile { get; } = new();
 
+    /// <summary>
+    /// Runs the 4-pass static compilation pipeline on <paramref name="vfs"/>.
+    /// </summary>
     public CompilationResult CompileProject(IVirtualFileSystem vfs, bool throwOnError = true)
     {
         ArgumentNullException.ThrowIfNull(vfs);
