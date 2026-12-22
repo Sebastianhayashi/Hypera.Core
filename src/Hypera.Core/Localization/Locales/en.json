@@ -430,6 +430,7 @@
   "diag.HPX2007": "'{1}' also offers '{0}', but '{2}' got it together with another of its instructions. To use '{1}', switch '{2}' off.",
   "diag.HPX2008": "'{1}' offers '{0}', but it cannot be used with this game.",
   "diag.HPX2009": "'{1}' cannot run '{0}' for itself.",
+  "diag.HPX2010": "'{1}' is not used for '{0}', because '{2}' comes earlier and already serves it. Move '{1}' before '{2}' or switch '{2}' off to change that.",
   "diag.HPX2101": "'{0}' cannot be used with this game, because they treat decimal numbers differently.",
   "diag.HPX2102": "'{0}' cannot be used with this game, because the game has a function named '@{1}'.",
   "diag.HPX2104": "'{0}' cannot be used, because its code is damaged: {1}",

@@ -161,4 +161,28 @@ public sealed class PluginUsabilityTests : IDisposable
         Diagnostic error = Assert.Single(PluginPackage.Open(root).Problems, p => p.Code == "HPX1130");
         Assert.All(Languages, language => Assert.Contains("include/", Text(error, language), StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void PluginThatAnEarlierOneLeavesNothing_IsToldWhoServesAndWhatToDo()
+    {
+        PluginPackage first = _kit.Plugin("a.first", "@F\nPRINTFORML first\n", ["FADE()=F"]);
+        PluginPackage second = _kit.Plugin("b.second", "@F\nPRINTFORML second\n", ["FADE()=F"]);
+        var host = LinkerTestKit.Game("@MAIN\nFADE\n", header: "#HPR_INSTR FADE()\n", plugins: [first, second]);
+
+        BindingReport report = PluginLinker.Link(host.Engine.Module, [first, second]).Binding;
+
+        PluginBinding passed = report.Plugins[1];
+        Assert.Equal(PluginBindingState.NotNeeded, passed.State);
+        Diagnostic note = Assert.Single(passed.Notes);
+        Assert.Equal("HPX2010", note.Code);
+        foreach (string language in Languages)
+        {
+            string text = report.ToText(HyperaLocalizer.Default, language);
+            Assert.Contains(Text(note, language), text, StringComparison.Ordinal);
+            Assert.Contains("'a.first'", Text(note, language), StringComparison.Ordinal);
+            Assert.Contains("'b.second'", Text(note, language), StringComparison.Ordinal);
+        }
+
+        Assert.StartsWith("first", LinkerTestKit.Run(host), StringComparison.Ordinal);
+    }
 }
