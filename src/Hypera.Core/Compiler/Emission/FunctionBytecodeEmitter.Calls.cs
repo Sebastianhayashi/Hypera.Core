@@ -230,10 +230,8 @@ internal sealed partial class FunctionBytecodeEmitter
         bool isJump,
         Action? beforeCall = null)
     {
-        if (IsOptimized)
-        {
-            args = TrimTrailingNullArgs(args);
-        }
+        // Left-out arguments at the end are no arguments, in every profile: HPR_ARGCOUNT counts what a call passes.
+        args = TrimTrailingNullArgs(args);
 
         UserFunctionSymbol? targetSym = targetFunctionId >= 0 && targetFunctionId < _module.Symbols.AllFunctions.Count
             ? _module.Symbols.AllFunctions[targetFunctionId]
@@ -268,10 +266,7 @@ internal sealed partial class FunctionBytecodeEmitter
         bool isJump,
         Action? beforeCall = null)
     {
-        if (IsOptimized)
-        {
-            args = TrimTrailingNullArgs(args);
-        }
+        args = TrimTrailingNullArgs(args);
 
         var mark = MarkTempRegs();
         ushort nameStrReg = EmitExprToStrReg(funcNameExpr);

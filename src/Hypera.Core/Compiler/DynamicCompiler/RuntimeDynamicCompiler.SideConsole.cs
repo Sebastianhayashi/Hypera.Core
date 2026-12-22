@@ -60,6 +60,21 @@ public sealed partial class RuntimeDynamicCompiler
                     ErrorMessage: null,
                     Diagnostics: []);
             }
+            catch (Exception refused) when (EvaluationRefusedException.Is(refused))
+            {
+                // Not to be run again as a statement, where it would be done.
+                engine.RecordDiagnostic("EVAL", $"{trimmed} => {refused.Message}", includeCallerLocation: false);
+                return new SideConsoleExecutionResult(
+                    Success: false,
+                    ExecutedAsBlock: false,
+                    OutputText: string.Empty,
+                    ResultInt: null,
+                    ResultStr: null,
+                    UndoCheckpointCaptured: false,
+                    InterruptedByInteractiveOrFlow: true,
+                    ErrorMessage: refused.Message,
+                    Diagnostics: []);
+            }
             catch
             {
                 // Fall through to full transient ERB block compiler so arbitrary single-line instructions

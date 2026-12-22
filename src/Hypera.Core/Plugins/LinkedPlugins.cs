@@ -110,6 +110,17 @@ internal sealed class LinkedPlugins
     }
 
     /// <summary>The plugin whose function a name such as <c>LOCAL@id!FUNC</c> belongs to.</summary>
+    /// <summary>Whether a script of <paramref name="asker"/>, or of the game, can name the variable stored under a name.</summary>
+    public bool CanName(PluginUnit? asker, string storedName)
+    {
+        PluginUnit? owner = SlotsByName.TryGetValue(storedName, out int slotId)
+            ? TryGetDescriptor(slotId)?.Owner
+            : OwnerOfFunctionStatic(storedName);
+        return owner is not null
+            ? owner == asker
+            : asker is null || string.Equals(ScopeVariableName(asker, storedName), storedName, StringComparison.Ordinal);
+    }
+
     /// <summary>The plugin whose event functions run under a name such as <c>id!EVENTTURNEND</c>.</summary>
     public PluginUnit? OwnerOfEvent(string eventName)
     {
@@ -148,7 +159,7 @@ internal sealed class LinkedPlugins
 
                 // Taken by a function of another spelling, which the game's rule for case does not keep apart.
                 return SlotsByName.ContainsKey(candidate)
-                    ? owner.StoredName(PluginUnit.Numbered(name[..(at + 1)] + owner.Package.Module.Functions[functionId - owner.FunctionBase].Name, functionId))
+                    ? owner.StoredName(PluginUnit.Numbered(name[..(at + 1)] + owner.Package.Module.Functions[functionId - owner.FunctionBase].Name, functionId - owner.FunctionBase))
                     : candidate;
             }
         }

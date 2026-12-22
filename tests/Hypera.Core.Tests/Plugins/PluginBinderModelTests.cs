@@ -198,12 +198,38 @@ public sealed class PluginBinderModelTests
                         Same(x.Signature.Name, member.Signature.Name) && !x.Signature.CanBeServedBy(member.Signature)),
                 "HPX2006" => owner.Plugin == Index(1) && !binding.Import.Signature.CanBeServedBy(owner.Instruction.Signature),
                 "HPX2007" => owner.Plugin == Index(2) && Index(1) < owner.Plugin
-                    && binding.Import.Signature.CanBeServedBy(Offered(Index(1)).Signature),
+                    && binding.Import.Signature.CanBeServedBy(Offered(Index(1)).Signature)
+                    && AdviceHolds(note, game, plugins, name, Index(1), Index(2)),
                 "HPX2008" => plugins[Index(1)].Obstacle is not null,
                 "HPX2009" => unit == Index(1) && (!owned || owner.Plugin == unit),
                 _ => false,
             };
             Assert.True(truth, $"{at}: {note.Message}");
+        }
+    }
+
+    /// <summary>Does what an HPX2007 says, binds again and looks who has the instruction.</summary>
+    private static bool AdviceHolds(
+        Diagnostic note, ImmutableArray<ExtensionImport> game, BindingCandidate[] plugins, string name, int wanted, int owner)
+    {
+        bool Gets(IEnumerable<BindingCandidate> set) => PluginBinder.Bind(game, [.. set]).Plugins
+            .Single(p => p.Id == plugins[wanted].Id).Serves.Any(n => Same(n, name));
+        IEnumerable<BindingCandidate> Without(params string[] ids) => plugins.Where(p => !ids.Contains(p.Id));
+
+        switch (note.MessageKey)
+        {
+            case null:
+                return Gets(Without(plugins[owner].Id));
+            case "diag.HPX2007.Next":
+                string[] off = note.Arguments[4].Replace("'", "", StringComparison.Ordinal).Split(", ");
+                // With the owner alone switched off, the second one named gets it, and not the wanted one.
+                return off[0] == plugins[owner].Id && off[1] == note.Arguments[3] && !Gets(Without(off[0]))
+                    && PluginBinder.Bind(game, [.. Without(off[0])]).Plugins.Single(p => p.Id == off[1]).Serves.Any(n => Same(n, name))
+                    && Gets(Without(off));
+            default:
+                var moved = plugins.Where((_, i) => i != wanted).ToList();
+                moved.Insert(moved.IndexOf(plugins[owner]), plugins[wanted]);
+                return !Gets(Without(plugins[owner].Id)) && Gets(moved) == (note.MessageKey == "diag.HPX2007.Move");
         }
     }
 

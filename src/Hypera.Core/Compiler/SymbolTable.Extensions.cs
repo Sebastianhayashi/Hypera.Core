@@ -121,7 +121,8 @@ public sealed partial class SymbolTable
     /// <summary>The same for a name that the game's CSV data gives an index.</summary>
     internal void ReportGameName(string name, string variable, SourceSpan span, string? filePath, DiagnosticBag diagnostics)
     {
-        if (IsNewGameLookup("ERA1936", name, filePath))
+        // The same name may be missing from one variable's CSV and present in another's.
+        if (IsNewGameLookup("ERA1936", $"{variable}:{name}", filePath))
         {
             diagnostics.ReportInfo("ERA1936", $"The name '{name}' of '{variable}' is looked up in the game when the code runs.", span, filePath, null, [name, variable]);
         }

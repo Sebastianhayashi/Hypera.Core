@@ -48,7 +48,9 @@ public sealed partial class ErbProjectCompiler
             if ((BuiltinMethodCatalog.TryGet(rawName, ignoreFuncCase, _options.SkiaRealNumericProfile, out BuiltinMethodSpec? bm) && bm is not null)
                 || (_symbols.TryGetExtension(rawName, out ExtensionDeclaration extension) && !extension.IsStatement))
             {
-                CompileBareMethodCallStatement(rawName, argSpan[rawName.Length..], line, argCol, lineSpan);
+                // The arguments follow the name in brackets or after a comma, as those of a user function do.
+                ReadOnlySpan<char> arguments = rawArgs.StartsWith(',') ? rawArgs.AsSpan(1) : rawArgs;
+                CompileBareMethodCallStatement(rawName, arguments, line, argCol + argsOffset, lineSpan);
                 return;
             }
 
@@ -359,6 +361,13 @@ public sealed partial class ErbProjectCompiler
             }
 
             List<ExprNode?> vals = ParseCommaExprList(line, cleanArg, argCol, lineSpan, minCount: 1, maxCount: int.MaxValue, static _ => VariableValueKind.Int);
+            if (vals.Count == 0)
+            {
+                // Such as a lone '=', which holds no value. It has been reported.
+                _module.Emit(Instruction.Simple(OpCode.ReturnVoid));
+                return;
+            }
+
             var mark = _emitter.MarkTempRegs();
 
             bool allTailConstant = true;

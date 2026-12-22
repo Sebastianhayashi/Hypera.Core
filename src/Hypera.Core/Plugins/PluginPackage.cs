@@ -304,6 +304,8 @@ public sealed class PluginPackage
             IgnoreUncalledFunction = false,
             SearchSubdirectory = true,
             SortWithFilename = true,
+            // As a game without configuration joins the lines of a { } block.
+            ReplaceContinuationBR = " ",
         };
         ConfigLoadResult config = ConfigLoader.Default.LoadFromText(null, null, null) with { CompilerOptions = options };
         var external = new CompilerExternalContext { IsPluginUnit = true };
