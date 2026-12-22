@@ -291,15 +291,15 @@ public sealed partial class ErbProjectCompiler
             }
 
             // Every open block holds its value in a register; compiling thousands of them takes quadratic time.
-            if (_selectStack.Count >= CompileLimits.MaxSelectNesting)
+            if (_selectStack.Count >= CompileLimits.MaxBlockNesting)
             {
                 _diagnostics.ReportError(
                     "ERA1129",
-                    $"'SELECTCASE' blocks are nested more than {CompileLimits.MaxSelectNesting} deep.",
+                    $"'SELECTCASE' blocks are nested more than {CompileLimits.MaxBlockNesting} deep.",
                     lineSpan,
                     _fn.FilePath,
                     null,
-                    [CompileLimits.MaxSelectNesting.ToString()]);
+                    [CompileLimits.MaxBlockNesting.ToString()]);
                 return;
             }
 

@@ -57,6 +57,7 @@
   "diag.ERA1127": "#DEFINE macros add more than {0} tokens to this compilation.",
   "diag.ERA1128": "This statement needs more than {0} registers; pass fewer arguments.",
   "diag.ERA1129": "'SELECTCASE' blocks are nested more than {0} deep.",
+  "diag.ERA1130": "Loop or NOSKIP blocks are nested more than {0} deep.",
   "diag.ERA1119": "Invalid integer literal '{0}'.",
   "diag.ERA1120": "Invalid exponent in numeric literal '{0}'.",
   "diag.ERA1121": "Integer literal '{0}' overflows 64-bit signed integer.",

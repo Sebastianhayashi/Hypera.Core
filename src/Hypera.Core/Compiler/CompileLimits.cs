@@ -12,8 +12,11 @@ public static class CompileLimits
     /// </summary>
     public const int MaxNesting = 200;
 
-    /// <summary><c>SELECTCASE</c> blocks inside one another.</summary>
-    public const int MaxSelectNesting = 1024;
+    /// <summary>
+    /// SELECTCASE, FOR, REPEAT and NOSKIP blocks inside one another. Each open one holds registers, and the
+    /// time for SELECTCASE grows with the square of the depth.
+    /// </summary>
+    public const int MaxBlockNesting = 1024;
 
     /// <summary>Tokens of one line, macros expanded.</summary>
     public const int MaxLineTokens = 500_000;

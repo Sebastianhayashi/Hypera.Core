@@ -168,12 +168,13 @@ public sealed class HostileSourceTests
             ("#DEFINE BIG 1" + Repeat("+1", 50_000) + "\n", "@SYSTEM_TITLE\n" + Repeat("A = BIG\n", 2_000)),
             Title("CALL F" + Repeat(", 1", 70_000), rest: "@F\n"),
             Constructs["select"](1_100),
+            Title(Repeat("REPEAT 1\n", 1_100)),
         ];
         using var localizer = new HyperaLocalizer();
         var seen = new HashSet<string>();
         foreach ((string Header, string Source) script in scripts)
         {
-            Diagnostic problem = Problems(script).First(d => d.Code.StartsWith("ERA112", StringComparison.Ordinal));
+            Diagnostic problem = Problems(script).First(d => string.CompareOrdinal(d.Code, "ERA1124") >= 0 && string.CompareOrdinal(d.Code, "ERA1130") <= 0);
             seen.Add(problem.Code);
             foreach (string locale in new[] { "en", "ja", "zh-CN" })
             {
@@ -184,7 +185,17 @@ public sealed class HostileSourceTests
             Assert.NotEqual(problem.FormatMessage(localizer, "en"), problem.FormatMessage(localizer, "zh-CN"));
         }
 
-        Assert.Equal(["ERA1124", "ERA1125", "ERA1126", "ERA1127", "ERA1128", "ERA1129"], seen.Order());
+        Assert.Equal(["ERA1124", "ERA1125", "ERA1126", "ERA1127", "ERA1128", "ERA1129", "ERA1130"], seen.Order());
+    }
+
+    [Theory]
+    [InlineData("FOR A, 0, 1", "NEXT")]
+    [InlineData("REPEAT 1", "REND")]
+    [InlineData("NOSKIP", "ENDNOSKIP")]
+    public void Blocks_ThatHoldRegisters_HaveADepthLimit(string open, string close)
+    {
+        Assert.Empty(Problems(Title(Repeat(open + "\n", 1_024) + Repeat(close + "\n", 1_024))));
+        Assert.Equal("ERA1130", Problems(Title(Repeat(open + "\n", 30_000) + "CALL F\n", rest: "@F\n"))[0].Code);
     }
 
     [Fact]
