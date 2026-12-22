@@ -217,7 +217,7 @@ public sealed partial class EmueraEngine
             Sprites.CommitPreparedRestore(preparedSprites);
 
             List<CallFrame> restoredFrames = SaveStateCallStackMapper.RestoreCallFrames(payload.CallStack, FastVariables, Module);
-            List<EventDispatchCursor> restoredEvents = SaveStateCallStackMapper.RestoreEventCursors(payload.EventStack);
+            List<EventDispatchCursor> restoredEvents = SaveStateCallStackMapper.RestoreEventCursors(payload.EventStack, Module);
             _callStack.Clear();
             _callStack.AddRange(restoredFrames);
             _eventStack.Clear();
@@ -429,11 +429,14 @@ public sealed partial class EmueraEngine
 
     private bool ValidateEventCursorsAgainstModule(EventDispatchCursorSaveState[] cursors, out string? error)
     {
-        // Events are the game's, and keep their numbers.
-        int fnCount = Module.GameModule.Functions.Length;
         for (int i = 0; i < cursors.Length; i++)
         {
             EventDispatchCursorSaveState cursor = cursors[i];
+
+            // The game's events keep their numbers, a plugin's are counted from its own first function.
+            int fnCount = Module.Linked?.OwnerOfEvent(cursor.EventName) is { } owner
+                ? owner.Package.Module.Functions.Length
+                : Module.GameModule.Functions.Length;
             if (cursor.CallerStackDepth < 0)
             {
                 error = $"Event cursor {i} ('{cursor.EventName}') has negative CallerStackDepth {cursor.CallerStackDepth}.";

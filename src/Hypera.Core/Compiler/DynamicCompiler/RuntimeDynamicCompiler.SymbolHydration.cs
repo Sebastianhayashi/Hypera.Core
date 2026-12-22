@@ -173,7 +173,7 @@ public sealed partial class RuntimeDynamicCompiler
         RestoreMacros(table, owner.Package.Module);
         table.LazyFunctionHydrator = name =>
         {
-            if (!owner.Functions.TryGetValue(name, out int functionId))
+            if (!owner.TryGetNamedFunction(name, out int functionId))
             {
                 return null;
             }
@@ -239,7 +239,9 @@ public sealed partial class RuntimeDynamicCompiler
 
         foreach (VariableSlotDescriptor lv in fd.LocalVariables)
         {
-            string shortName = lv.Name.Contains('@', StringComparison.Ordinal) ? lv.Name[..lv.Name.IndexOf('@')] : lv.Name;
+            // A linked name may carry a '~' and a number that tell it apart from another one.
+            int nameEnd = lv.Name.AsSpan().IndexOfAny('@', '~');
+            string shortName = nameEnd > 0 ? lv.Name[..nameEnd] : lv.Name;
             fn.PrivateVariables[shortName] = new ResolvedVariable
             {
                 SlotId = lv.SlotId,
@@ -315,7 +317,15 @@ public sealed partial class RuntimeDynamicCompiler
         string baseName,
         VariableValueKind valKind)
     {
-        if (module.TryResolveStaticSlotId($"{baseName}@{fnName}", out int slotId) &&
+        // A plugin's function has its statics under the plugin's rules and in the plugin's sizes.
+        Plugins.PluginUnit? owner = null;
+        string staticName = $"{baseName}@{fnName}";
+        if (module.Linked is { } linked && linked.FunctionOwners.TryGetValue(fnName, out owner))
+        {
+            staticName = linked.ScopeVariableName(owner, $"{baseName}@{owner.ShortName(fnName)}");
+        }
+
+        if (module.TryResolveStaticSlotId(staticName, out int slotId) &&
             module.TryGetStaticDescriptor(slotId) is { } desc)
         {
             return new ResolvedVariable
@@ -330,16 +340,18 @@ public sealed partial class RuntimeDynamicCompiler
             };
         }
 
-        int defaultSize = GetDefaultFunctionStaticSize(module, baseName);
+        int defaultSize = GetDefaultFunctionStaticSize(owner?.Package.Module ?? module, baseName);
         if (defaultSize <= 0)
         {
             return null;
         }
 
+        // The stored name may carry a '~' and a number, and the slot is made under it.
+        int ownerAt = staticName.IndexOf('@');
         return new ResolvedVariable
         {
             SlotId = -1,
-            Name = baseName,
+            Name = staticName[..ownerAt],
             OwnerFunctionName = fnName,
             ValueKind = valKind,
             Scope = VariableScopeKind.FunctionStatic,
