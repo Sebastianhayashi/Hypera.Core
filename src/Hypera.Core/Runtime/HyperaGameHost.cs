@@ -813,7 +813,7 @@ public sealed class HyperaGameHost : IDisposable
 
         if (fallback is not null)
         {
-            engine.PrintSingleLine(HyperaLocalizer.Default.Format("diag.heb.fallback_to_source", null, null, fallback.FoundVersion.ToString(CultureInfo.InvariantCulture)));
+            engine.PrintSingleLine(HyperaLocalizer.Default.Format("diag.heb.fallback_to_source", opts.Language, null, fallback.FoundVersion.ToString(CultureInfo.InvariantCulture)));
         }
 
         // 9. Optionally enter BEGIN TITLE lifecycle
