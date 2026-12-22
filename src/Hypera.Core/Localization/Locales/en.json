@@ -596,7 +596,7 @@
   "diag.HPX1002": "Required field '{0}' is missing.",
   "diag.HPX1003": "Field '{0}' must be {1}.",
   "diag.HPX1004": "Field '{0}': unsupported schema {1}; this engine reads schema 1.",
-  "diag.HPX1005": "Field '{0}': '{1}' may only contain lowercase letters, digits, dots and hyphens, and must start and end with a letter or digit.",
+  "diag.HPX1005": "Field '{0}': '{1}' may only contain lowercase letters, digits, dots and hyphens. No part between dots may be empty or begin or end with a hyphen, the first part may not be a device name of Windows (con, nul, com1, ...), and the last may not be json, hpx, tmp or old.",
   "diag.HPX1006": "Field '{0}': '{1}' is not a major.minor.patch version.",
   "diag.HPX1007": "Field '{0}': '{1}' is not a major.minor interface version.",
   "diag.HPX1008": "Field '{0}' must have 1 to {1} characters and no control or invisible formatting characters.",
