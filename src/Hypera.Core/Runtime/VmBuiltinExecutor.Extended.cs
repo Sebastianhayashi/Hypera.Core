@@ -229,6 +229,8 @@ internal static partial class VmBuiltinExecutor
             strRegisterCount: strRegCount)
         {
             LocalSlots = activeFrame.LocalSlots,
+            Owner = activeFrame.Owner,
+            ArgumentCount = activeFrame.ArgumentCount,
         };
 
         ushort intBase = 1;

@@ -101,7 +101,7 @@ public sealed partial class RuntimeDynamicCompiler
                 return EvalBuiltinMethodInt(bm, engine, frame);
 
             case ExtensionCallExpr ext:
-                throw EmueraEngine.UnboundExtension(ext.Declaration.Name);
+                return CallUserMethod(engine.BoundFunction(frame?.Owner, ext.Declaration.Index), ext.Arguments, expectsStr: false, engine, frame).IntRegisters[0];
 
             case UserMethodCallExpr um:
                 return EvalUserMethodInt(um, engine, frame);
@@ -146,7 +146,7 @@ public sealed partial class RuntimeDynamicCompiler
                 return EvalBuiltinMethodStr(bm, engine, frame);
 
             case ExtensionCallExpr ext:
-                throw EmueraEngine.UnboundExtension(ext.Declaration.Name);
+                return CallUserMethod(engine.BoundFunction(frame?.Owner, ext.Declaration.Index), ext.Arguments, expectsStr: true, engine, frame).StrRegisters[0] ?? string.Empty;
 
             case UserMethodCallExpr um:
                 return EvalUserMethodStr(um, engine, frame);

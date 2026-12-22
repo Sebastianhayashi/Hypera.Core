@@ -490,6 +490,7 @@ public static class BuiltinMethodCatalog
             M(BuiltinMethodKind.SQL_READER_CLOSE, VariableValueKind.Int, Ov([I])),
             M(BuiltinMethodKind.SQL_IMPORT_MAP_XML, VariableValueKind.Int, Ov([S, S, S])),
             M(BuiltinMethodKind.HPR_HASINSTR, VariableValueKind.Int, Ov([S])),
+            M(BuiltinMethodKind.HPR_ARGCOUNT, VariableValueKind.Int, Ov([])),
         ];
     }
 

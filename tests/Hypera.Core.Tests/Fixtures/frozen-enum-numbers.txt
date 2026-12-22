@@ -1054,3 +1054,4 @@ BuiltinInstructionKind, HPR_LAYER_TRANSFORM, 312
 BuiltinInstructionKind, HPR_AUDIO_FADE, 313
 BuiltinMethodKind, HPR_HASINSTR, 308
 BuiltinMethodKind, HPR_AUDIO_STATE, 309
+BuiltinMethodKind, HPR_ARGCOUNT, 310

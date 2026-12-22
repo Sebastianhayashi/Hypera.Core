@@ -61,15 +61,16 @@ internal static partial class VmDispatcher
             }
 
             CallFrame frame = callStack[^1];
-            if (frame.CodeOverlay is { } overlay)
+            if (frame.Code is { } segment)
             {
-                insns = overlay.Instructions.AsSpan();
-                intConsts = overlay.IntConstants.AsSpan();
-                strConstsArray = overlay.StringConstants;
+                insns = segment.Instructions.AsSpan();
+                intConsts = segment.IntConstants.AsSpan();
+                strConstsArray = segment.StringConstants;
                 strConsts = strConstsArray.AsSpan();
-                denseJumpTables = overlay.DenseIntJumpTables;
-                sparseJumpTables = overlay.SparseIntJumpTables;
-                strJumpTables = overlay.StringJumpTables;
+                denseJumpTables = segment.DenseIntJumpTables;
+                sparseJumpTables = segment.SparseIntJumpTables;
+                strJumpTables = segment.StringJumpTables;
+                compilerOpts = segment.Owner?.Options ?? module.CompilerOptions;
             }
             else
             {
@@ -80,6 +81,7 @@ internal static partial class VmDispatcher
                 denseJumpTables = module.DenseIntJumpTables;
                 sparseJumpTables = module.SparseIntJumpTables;
                 strJumpTables = module.StringJumpTables;
+                compilerOpts = module.CompilerOptions;
             }
 
             long[] intRegs = frame.IntRegisters;
@@ -1286,7 +1288,8 @@ internal static partial class VmDispatcher
 
                     case OpCode.CallExtension:
                         frame.ProgramCounter = pc;
-                        throw engine.UnboundExtension(insn.Immediate);
+                        engine.InvokeExtension(frame, insn);
+                        goto ReloadFrame;
 
                     case OpCode.ReturnVoid:
                         frame.ProgramCounter = pc;

@@ -388,6 +388,8 @@ public sealed partial class EmueraEngine
             IsMethodFunction = desc.IsMethodFunction,
             DiscardCallerRegisterWrite = discardReturnReg,
             LocalSlots = localSlots,
+            Code = desc.Segment,
+            Owner = desc.Segment?.Owner,
         };
     }
 
@@ -408,6 +410,7 @@ public sealed partial class EmueraEngine
         ResetFunctionArgStatics(plan);
 
         int passedCount = insn.D;
+        callee.ArgumentCount = passedCount;
         ushort intBase = insn.B;
         ushort strBase = insn.C;
         ushort aux = insn.Aux;

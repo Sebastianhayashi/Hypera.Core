@@ -48,6 +48,7 @@ public static partial class SaveStateCodec
             w.Write(fr.IsMethodFunction);
             w.Write(fr.DiscardCallerRegisterWrite);
             w.Write(fr.RepeatEnd);
+            w.Write(fr.ArgumentCount);
 
             WriteNullableString(w, fr.ActiveStrForm);
             w.Write(fr.NestedStrForms.Length);
@@ -93,6 +94,7 @@ public static partial class SaveStateCodec
             bool isMethod = r.ReadBoolean();
             bool discardCallerReg = r.ReadBoolean();
             long repeatEnd = r.ReadInt64();
+            int argumentCount = r.ReadInt32();
 
             string? activeStrForm = ReadNullableString(r, opts);
             int nestedCount = ReadBoundedCount(r, opts.MaxCollectionCount, "nested strForm count");
@@ -139,7 +141,8 @@ public static partial class SaveStateCodec
                 RepeatEnd: repeatEnd,
                 ActiveStrForm: activeStrForm,
                 NestedStrForms: nestedStrForms,
-                LocalSlots: locals);
+                LocalSlots: locals,
+                ArgumentCount: argumentCount);
         }
 
         return frames;

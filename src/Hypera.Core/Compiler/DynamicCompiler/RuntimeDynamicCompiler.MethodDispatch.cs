@@ -90,6 +90,8 @@ public sealed partial class RuntimeDynamicCompiler
             strRegisterCount: strCount)
         {
             LocalSlots = activeFrame?.LocalSlots ?? [],
+            Owner = activeFrame?.Owner,
+            ArgumentCount = activeFrame?.ArgumentCount ?? 0,
         };
 
         MethodOverloadSpec? matchedOv = null;
@@ -155,9 +157,7 @@ public sealed partial class RuntimeDynamicCompiler
             throw new KeyNotFoundException($"Target function '@{um.FunctionName}' was not found.");
         }
 
-        CallFrame caller = CreateUserCallHostFrame(um.TargetFunctionId, um.Arguments, expectsStr: false, engine, activeFrame, out Instruction callInsn);
-        engine.RunSynchronousCall(caller, callInsn);
-        return caller.IntRegisters[0];
+        return CallUserMethod(um.TargetFunctionId, um.Arguments, expectsStr: false, engine, activeFrame).IntRegisters[0];
     }
 
     private string EvalUserMethodStr(UserMethodCallExpr um, EmueraEngine engine, CallFrame? activeFrame)
@@ -167,9 +167,20 @@ public sealed partial class RuntimeDynamicCompiler
             throw new KeyNotFoundException($"Target function '@{um.FunctionName}' was not found.");
         }
 
-        CallFrame caller = CreateUserCallHostFrame(um.TargetFunctionId, um.Arguments, expectsStr: true, engine, activeFrame, out Instruction callInsn);
+        return CallUserMethod(um.TargetFunctionId, um.Arguments, expectsStr: true, engine, activeFrame).StrRegisters[0] ?? string.Empty;
+    }
+
+    /// <summary>Runs a function to its end; the returned host frame holds the result in register 0.</summary>
+    private CallFrame CallUserMethod(
+        int functionId,
+        ImmutableArray<ExprNode?> arguments,
+        bool expectsStr,
+        EmueraEngine engine,
+        CallFrame? activeFrame)
+    {
+        CallFrame caller = CreateUserCallHostFrame(functionId, arguments, expectsStr, engine, activeFrame, out Instruction callInsn);
         engine.RunSynchronousCall(caller, callInsn);
-        return caller.StrRegisters[0];
+        return caller;
     }
 
     private CallFrame CreateUserCallHostFrame(
@@ -193,6 +204,8 @@ public sealed partial class RuntimeDynamicCompiler
             strRegisterCount: strCount)
         {
             LocalSlots = activeFrame?.LocalSlots ?? [],
+            Owner = activeFrame?.Owner,
+            ArgumentCount = activeFrame?.ArgumentCount ?? 0,
         };
 
         FunctionDescriptor targetDesc = _module.Functions[targetFnId];

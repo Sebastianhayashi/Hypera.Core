@@ -48,7 +48,13 @@ public sealed partial class CallFrame
     public bool DiscardCallerRegisterWrite { get; internal set; }
     public FrameLocalStorage[] LocalSlots { get; init; } = [];
     public long RepeatEnd { get; set; }
-    internal TransientCodeOverlay? CodeOverlay { get; init; }
+    internal CodeSegment? Code { get; set; }
+
+    /// <summary>The plugin this frame runs for, or <see langword="null"/> for the game.</summary>
+    internal Plugins.PluginUnit? Owner { get; set; }
+
+    /// <summary>How many arguments the function was called with, the answer of <c>HPR_ARGCOUNT</c>.</summary>
+    public int ArgumentCount { get; internal set; }
 
     internal void ResetForReuse(int entryPc, ushort callerReturnReg, bool expectsStrReturn, bool discardReturnReg)
     {
@@ -59,6 +65,7 @@ public sealed partial class CallFrame
         ActiveCatchTargetPc = null;
         PassiveDebugGuardEndPc = -1;
         RepeatEnd = 0;
+        ArgumentCount = 0;
         ResetActiveStrForm();
 
         if (IntRegisters.Length > 0)
@@ -189,7 +196,9 @@ public sealed partial class CallFrame
             IsMethodFunction = IsMethodFunction,
             DiscardCallerRegisterWrite = DiscardCallerRegisterWrite,
             RepeatEnd = RepeatEnd,
-            CodeOverlay = CodeOverlay,
+            Code = Code,
+            Owner = Owner,
+            ArgumentCount = ArgumentCount,
             LocalSlots = CloneLocalSlots(LocalSlots, liveToClonedArrayMap),
         };
 

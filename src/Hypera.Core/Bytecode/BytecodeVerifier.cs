@@ -46,6 +46,11 @@ public static partial class BytecodeVerifier
         BytecodeReadOptions opts = options ?? BytecodeReadOptions.Default;
         error = null;
         sharedBodyCacheHits = 0;
+        if (module.Linked is not null)
+        {
+            error = "A linked module cannot be verified; verify the game and each plugin before linking.";
+            return false;
+        }
 
         // 0. Hard-reject unknown reserved ModuleFlags / Header.Flags bits (8..15).
         ushort combinedFlags = (ushort)((ushort)module.ModuleFlags | module.Header.Flags);

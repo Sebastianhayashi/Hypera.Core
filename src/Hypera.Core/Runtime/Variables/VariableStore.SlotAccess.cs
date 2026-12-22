@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using Hypera.Bytecode;
 
+using Hypera.Plugins;
+
 namespace Hypera.Runtime;
 
 public sealed partial class VariableStore
@@ -60,7 +62,10 @@ public sealed partial class VariableStore
 
         ReadOnlySpan<char> prefix = name.AsSpan(0, atIdx);
         StringComparison prefixCmp = _compilerOptions.IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        FunctionStaticDefaultSizes defaults = _module?.DefaultFunctionStaticSizes ?? FunctionStaticDefaultSizes.Default;
+        PluginUnit? owner = _module?.Linked?.OwnerOfFunctionStatic(name);
+        FunctionStaticDefaultSizes defaults = owner?.Package.Module.DefaultFunctionStaticSizes
+            ?? _module?.DefaultFunctionStaticSizes
+            ?? FunctionStaticDefaultSizes.Default;
 
         if (prefix.Equals("LOCAL", prefixCmp))
         {
@@ -102,7 +107,7 @@ public sealed partial class VariableStore
             return false;
         }
 
-        if (_module is not null)
+        if (_module is not null && owner is null)
         {
             string funcName = name[(atIdx + 1)..];
             if (!_module.FunctionExists(funcName))

@@ -497,7 +497,10 @@ internal static partial class VmBuiltinExecutor
                 return 0L;
 
             case BuiltinMethodKind.HPR_HASINSTR:
-                return engine.HasInstruction(w.GetStr(0)) ? 1L : 0L;
+                return engine.HasInstruction(w.GetStr(0), frame.Owner) ? 1L : 0L;
+
+            case BuiltinMethodKind.HPR_ARGCOUNT:
+                return frame.ArgumentCount;
 
             case BuiltinMethodKind.HPR_AUDIO_STATE:
                 return EvalAudioState(engine, w);

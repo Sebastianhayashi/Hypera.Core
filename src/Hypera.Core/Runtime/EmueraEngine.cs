@@ -362,6 +362,9 @@ public sealed partial class EmueraEngine : IDisposable
     public string LastOutputLog { get; private set; } = string.Empty;
     public IReadOnlyDictionary<ConfigCode, object>? ConfigRawValues { get; private set; }
 
+    /// <summary>The one answer to which instructions, constants, jump tables and source files belong to a frame.</summary>
+    internal CodeSegment CodeOf(CallFrame frame) => frame.Code ?? Module.OwnCode;
+
     internal List<CallFrame> InternalCallStack => _callStack;
     internal bool HasActiveFrames => _callStack.Count > 0;
     internal IDynamicEvaluator ActiveDynamicEvaluator => DynamicEvaluator ?? DefaultRuntimeDynamicEvaluator.Instance;
@@ -607,7 +610,7 @@ public sealed partial class EmueraEngine : IDisposable
         {
             CallFrame frame = _callStack[i];
             int pc = Math.Max(0, frame.ProgramCounter - 1);
-            SourceMap sourceMap = frame.CodeOverlay?.SourceMap ?? Module.SourceMap;
+            SourceMap sourceMap = CodeOf(frame).SourceMap;
             if (sourceMap.TryLookup(pc, out SourceLocation loc))
             {
                 locations.Add(loc);
@@ -626,7 +629,7 @@ public sealed partial class EmueraEngine : IDisposable
         if (_callStack.Count == 0) return string.Empty;
         CallFrame frame = _callStack[^1];
         int pc = Math.Max(0, frame.ProgramCounter - 1);
-        SourceMap sourceMap = frame.CodeOverlay?.SourceMap ?? Module.SourceMap;
+        SourceMap sourceMap = CodeOf(frame).SourceMap;
         if (sourceMap.TryLookup(pc, out SourceLocation loc))
         {
             return loc.DisplayName;
@@ -642,7 +645,7 @@ public sealed partial class EmueraEngine : IDisposable
         if (_callStack.Count == 0) return 0L;
         CallFrame frame = _callStack[^1];
         int pc = Math.Max(0, frame.ProgramCounter - 1);
-        SourceMap sourceMap = frame.CodeOverlay?.SourceMap ?? Module.SourceMap;
+        SourceMap sourceMap = CodeOf(frame).SourceMap;
         if (sourceMap.TryLookup(pc, out SourceLocation loc))
         {
             return loc.LineNo;
@@ -659,7 +662,7 @@ public sealed partial class EmueraEngine : IDisposable
             && fd is not null
             && (fd.HeaderFileId >= 0 || fd.HeaderLineNo > 0))
         {
-            if (fd.HeaderFileId >= 0 && Module.SourceMap.TryGetFile(fd.HeaderFileId, out SourceFileEntry file))
+            if (fd.HeaderFileId >= 0 && CodeOf(frame).SourceMap.TryGetFile(fd.HeaderFileId, out SourceFileEntry file))
             {
                 location = new SourceLocation(file.FileId, file.VirtualPath, file.DisplayName, fd.HeaderLineNo);
                 return true;

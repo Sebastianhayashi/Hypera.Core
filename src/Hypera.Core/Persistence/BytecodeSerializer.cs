@@ -48,6 +48,10 @@ public static partial class BytecodeSerializer
     {
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(output);
+        if (module.Linked is not null)
+        {
+            throw new InvalidOperationException("A linked module exists only in memory; save the game's own module.");
+        }
 
         ImmutableArray<Instruction> instructions = module.Instructions.IsDefault ? [] : module.Instructions;
         ImmutableArray<DenseIntJumpTable> denseJumpTables = module.DenseIntJumpTables.IsDefault ? [] : module.DenseIntJumpTables;

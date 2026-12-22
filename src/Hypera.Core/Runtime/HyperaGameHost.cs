@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
 using Hypera.Audio;
@@ -6,6 +7,7 @@ using Hypera.Compiler;
 using Hypera.Configuration;
 using Hypera.Data;
 using Hypera.Persistence;
+using Hypera.Plugins;
 using Hypera.Rendering;
 using Hypera.Runtime.Database;
 using Hypera.Runtime.Determinism;
@@ -44,14 +46,42 @@ public readonly record struct GameLoadProgress(
 /// </summary>
 public sealed class SharedGamePackage
 {
+    /// <summary>What the engine runs: the game, linked with its plugins when one of them serves something.</summary>
     public required BytecodeModule Module { get; init; }
+
+    /// <summary>The game's own module; the same object as <see cref="Module"/> when nothing is linked.</summary>
+    public BytecodeModule GameModule => Module.GameModule;
+
+    /// <summary>The enabled plugins, as given.</summary>
+    public ImmutableArray<PluginPackage> Plugins { get; init; } = [];
+
+    /// <summary>Which plugin runs which instruction, and why.</summary>
+    public BindingReport Binding { get; init; } = BindingReport.Empty;
+
     public required ConfigLoadResult Config { get; init; }
     public required GameData GameData { get; init; }
     public required SymbolTable SharedSymbols { get; init; }
     public bool LoadedFromPrebuiltBytecode { get; init; }
 
     /// <summary>SHA-256 of the game's <c>.heb</c> bytes, as used by save states and replays.</summary>
-    public string GameFingerprint => Module.GameFingerprint;
+    public string GameFingerprint => GameModule.GameFingerprint;
+
+    /// <summary>A package of the same game for another set of plugins, sharing everything else.</summary>
+    /// <param name="plugins">The enabled plugins in the player's order.</param>
+    public SharedGamePackage WithPlugins(ImmutableArray<PluginPackage> plugins)
+    {
+        PluginLinkResult link = PluginLinker.Link(GameModule, plugins);
+        return new SharedGamePackage
+        {
+            Module = link.Module,
+            Plugins = plugins.IsDefault ? [] : plugins,
+            Binding = link.Binding,
+            Config = Config,
+            GameData = GameData,
+            SharedSymbols = SharedSymbols,
+            LoadedFromPrebuiltBytecode = LoadedFromPrebuiltBytecode,
+        };
+    }
 }
 
 /// <summary>
@@ -66,6 +96,12 @@ public sealed class HyperaGameLoadOptions
     /// save files remain in-memory unless a writable directory is explicitly provided.
     /// </summary>
     public string? SaveDirectory { get; init; }
+
+    /// <summary>
+    /// The enabled plugins in the player's order. With a <see cref="SharedPackage"/> an empty list means the
+    /// package's own set.
+    /// </summary>
+    public ImmutableArray<PluginPackage> Plugins { get; init; } = [];
 
     /// <summary>
     /// Optional pluggable <see cref="IWritableUserStorage"/> backend (e.g. <see cref="InMemoryWritableStorage"/>
@@ -221,6 +257,15 @@ public sealed class HyperaGameHost : IDisposable
     public EmueraEngine Engine { get; }
     public IVirtualFileSystem FileSystem { get; }
     public BytecodeModule Module => Engine.Module;
+
+    /// <inheritdoc cref="SharedGamePackage.GameModule"/>
+    public BytecodeModule GameModule => Module.GameModule;
+
+    /// <inheritdoc cref="SharedGamePackage.Plugins"/>
+    public ImmutableArray<PluginPackage> Plugins { get; private init; } = [];
+
+    /// <inheritdoc cref="SharedGamePackage.Binding"/>
+    public BindingReport Binding { get; private init; } = BindingReport.Empty;
     public ConfigLoadResult Config { get; }
     public GameData GameData { get; }
     public RuntimeDynamicCompiler DynamicCompiler { get; }
@@ -248,6 +293,8 @@ public sealed class HyperaGameHost : IDisposable
         return new SharedGamePackage
         {
             Module = Module,
+            Plugins = Plugins,
+            Binding = Binding,
             Config = Config,
             GameData = GameData,
             SharedSymbols = symbols,
@@ -452,7 +499,7 @@ public sealed class HyperaGameHost : IDisposable
             GameData = gameData,
             SharedSymbols = symbols,
             LoadedFromPrebuiltBytecode = loadedPrebuilt,
-        };
+        }.WithPlugins([]);
     }
 
     internal static HyperaGameHost LoadFromVfsCore(
@@ -504,6 +551,8 @@ public sealed class HyperaGameHost : IDisposable
         CompilationResult? compilation = null;
         SymbolTable? sharedSymbols = null;
         bool loadedPrebuilt = false;
+        ImmutableArray<PluginPackage> plugins = opts.Plugins.IsDefault ? [] : opts.Plugins;
+        BindingReport? binding = null;
 
         if (opts.SharedPackage is { } shared)
         {
@@ -512,7 +561,14 @@ public sealed class HyperaGameHost : IDisposable
             compilerOptions = opts.CompilerOptionsOverride ?? config.CompilerOptions;
             runtimeOptions = opts.RuntimeOptionsOverride ?? config.RuntimeOptions;
             gameData = shared.GameData;
+            if (!plugins.IsEmpty && !plugins.SequenceEqual(shared.Plugins))
+            {
+                shared = shared.WithPlugins(plugins);
+            }
+
             module = shared.Module;
+            plugins = shared.Plugins;
+            binding = shared.Binding;
             sharedSymbols = shared.SharedSymbols;
             loadedPrebuilt = shared.LoadedFromPrebuiltBytecode;
         }
@@ -602,6 +658,13 @@ public sealed class HyperaGameHost : IDisposable
 
         ct.ThrowIfCancellationRequested();
 
+        if (binding is null)
+        {
+            PluginLinkResult link = PluginLinker.Link(module, plugins);
+            module = link.Module;
+            binding = link.Binding;
+        }
+
         // 4. Construct isolated stores & engine
         INondeterministicBoundary effectiveBoundary = opts.Boundary
             ?? (opts.TimeProvider is not null
@@ -647,6 +710,7 @@ public sealed class HyperaGameHost : IDisposable
         // 5. Populate CSV tables, VariableSize overrides, STR.CSV, _Replace.csv, Chara*.csv, ERD, VarExt, and #DIM initializers
         Report(progress, 96, "Applying game data tables...");
         engine.HostEnvironment = opts.HostEnvironment ?? HyperaEnvironment.Unknown;
+        engine.Binding = binding;
         engine.ConfigureConfigValues(config.RawValues);
         engine.ApplyGameData(gameData);
         compilation?.ApplyStaticInitializers(variables);
@@ -705,7 +769,11 @@ public sealed class HyperaGameHost : IDisposable
             writableStorage as WritableSaveDirectory,
             writableStorage,
             loadedPrebuilt,
-            dynamicSymbols);
+            dynamicSymbols)
+        {
+            Plugins = plugins,
+            Binding = binding,
+        };
     }
 
     private static bool HasPrebuiltBytecode(IVirtualFileSystem vfs)
