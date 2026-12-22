@@ -90,6 +90,8 @@ public sealed partial class RuntimeDynamicCompiler
             strRegisterCount: strCount)
         {
             LocalSlots = activeFrame?.LocalSlots ?? [],
+            Owner = activeFrame?.Owner,
+            ArgumentCount = activeFrame?.ArgumentCount ?? 0,
         };
 
         MethodOverloadSpec? matchedOv = null;
@@ -235,6 +237,8 @@ public sealed partial class RuntimeDynamicCompiler
             strRegisterCount: strCount)
         {
             LocalSlots = activeFrame?.LocalSlots ?? [],
+            Owner = activeFrame?.Owner,
+            ArgumentCount = activeFrame?.ArgumentCount ?? 0,
         };
 
         FunctionDescriptor targetDesc = _module.Functions[targetFnId];

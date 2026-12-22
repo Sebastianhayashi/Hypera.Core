@@ -15,6 +15,8 @@ namespace Hypera.Compiler;
 public sealed partial class RuntimeDynamicCompiler : IDynamicEvaluator
 {
     private readonly BytecodeModule _module;
+    /// <summary>The plugin whose names this compiler resolves first, or <see langword="null"/> for the game.</summary>
+    private readonly Plugins.PluginUnit? _owner;
     private readonly CompilerOptions _options;
     private readonly SymbolTable _symbols;
     private readonly ErbLexer _lexer;

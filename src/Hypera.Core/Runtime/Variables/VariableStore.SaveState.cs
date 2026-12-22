@@ -461,9 +461,16 @@ public sealed partial class VariableStore
             return byNameSlot;
         }
 
+        // A plugin's number means nothing without that plugin, and it never stands for another variable.
+        bool isPluginEntry = entry.SlotId >= Plugins.LinkedPlugins.FirstPluginSlot;
+        if (isPluginEntry && _module?.Linked?.OwnerOfFunctionStatic(entry.Name) is null)
+        {
+            return null;
+        }
+
         if (entry.IsDynamicSlot || entry.Scope == VariableScopeKind.FunctionStatic)
         {
-            int targetId = existing is null ? entry.SlotId : _maxSlotId + 1;
+            int targetId = isPluginEntry ? _maxPluginSlotId + 1 : existing is null ? entry.SlotId : _maxSlotId + 1;
             var storage = new VariableSlotStorage
             {
                 SlotId = targetId,

@@ -25,7 +25,7 @@ internal static partial class VmBuiltinExecutor
 
         if (allowConstString && (flags & PrintModifierFlags.ConstString) != 0)
         {
-            var strConsts = frame.CodeOverlay is { } overlay ? overlay.StringConstants : engine.Module.StringConstants;
+            var strConsts = engine.CodeOf(frame).StringConstants;
             return strConsts[insn.Immediate];
         }
 

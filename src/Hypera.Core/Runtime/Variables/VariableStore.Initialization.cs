@@ -28,6 +28,7 @@ public sealed partial class VariableStore
         {
             int totalStatic = module.StaticVariables.Length;
             _maxSlotId = Math.Max(_maxSlotId, module.MaxStaticSlotId);
+            _maxPluginSlotId = Plugins.LinkedPlugins.FirstPluginSlot + (module.Linked?.Variables.Length ?? 0) - 1;
             int reportStep = Math.Max(1, totalStatic / 16);
             for (int i = 0; i < totalStatic; i++)
             {
@@ -124,6 +125,13 @@ public sealed partial class VariableStore
 
     // Not a character that an identifier can contain.
     internal const char ShadowedBuiltinPrefix = '~';
+
+    /// <summary>The number this store gave a built-in, also when a game variable has taken its name.</summary>
+    internal int? BuiltinSlot(string name) =>
+        _localNameToSlot.TryGetValue(ShadowedBuiltinPrefix + name, out int slotId) || _localNameToSlot.TryGetValue(name, out slotId)
+            || (_module?.TryResolveStaticSlotId(name, out slotId) ?? false)
+            ? slotId
+            : null;
 
     private bool IsBuiltinName(string name) =>
         BuiltinVariableCatalog.TryGet(name, _compilerOptions.IgnoreCase, _compilerOptions.SkiaRealNumericProfile, out _);
@@ -241,7 +249,8 @@ public sealed partial class VariableStore
 
     private int RegisterDynamicFunctionStaticSlot(string scopedName, VariableValueKind kind, int length)
     {
-        int slotId = _maxSlotId + 1;
+        // Plugin slots are counted apart, so that the game's numbers are the same with and without plugins.
+        int slotId = _module?.Linked?.OwnerOfFunctionStatic(scopedName) is null ? _maxSlotId + 1 : _maxPluginSlotId + 1;
         var storage = new VariableSlotStorage
         {
             SlotId = slotId,
@@ -275,7 +284,11 @@ public sealed partial class VariableStore
             _coldSlots[slotId] = storage;
         }
 
-        if (slotId > _maxSlotId)
+        if (slotId >= Plugins.LinkedPlugins.FirstPluginSlot)
+        {
+            _maxPluginSlotId = Math.Max(_maxPluginSlotId, slotId);
+        }
+        else if (slotId > _maxSlotId)
         {
             _maxSlotId = slotId;
         }

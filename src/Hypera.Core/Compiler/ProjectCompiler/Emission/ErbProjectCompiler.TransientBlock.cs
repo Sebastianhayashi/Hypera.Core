@@ -20,7 +20,8 @@ public sealed partial class ErbProjectCompiler
         SymbolTable symbols,
         BytecodeModule targetModule,
         DiagnosticBag diagnostics,
-        bool isDebugMode = true)
+        bool isDebugMode = true,
+        Plugins.PluginUnit? owner = null)
     {
         ArgumentNullException.ThrowIfNull(symbols);
         ArgumentNullException.ThrowIfNull(targetModule);
@@ -239,14 +240,16 @@ public sealed partial class ErbProjectCompiler
         }
 
         return new TransientCodeOverlay(
-            Function: descriptor,
+            descriptor,
+            new CodeSegment(
+            owner,
             Instructions: moduleBuilder.ToInstructionArray(),
             IntConstants: moduleBuilder.ToIntConstantArray(),
             StringConstants: moduleBuilder.ToStringConstantArray(),
             DenseIntJumpTables: moduleBuilder.ToDenseIntJumpTableArray(),
             SparseIntJumpTables: moduleBuilder.ToSparseIntJumpTableArray(),
             StringJumpTables: moduleBuilder.ToStringJumpTableArray(),
-            SourceMap: moduleBuilder.SourceMap.Build());
+            SourceMap: moduleBuilder.SourceMap.Build()));
     }
 
     private static void ProvisionTransientLocalArray(

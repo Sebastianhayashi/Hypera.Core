@@ -72,7 +72,8 @@ public sealed partial class RuntimeDynamicCompiler
             _symbols,
             _module,
             diagnostics,
-            isDebugMode: true);
+            isDebugMode: true,
+            owner: _owner);
 
         ImmutableArray<Diagnostic> diagItems = diagnostics.ToImmutableArray();
         var formattedDiags = new List<string>(diagItems.Length);

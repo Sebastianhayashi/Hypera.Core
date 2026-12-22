@@ -86,7 +86,9 @@ public sealed partial class EmueraEngine
             IsMethodFunction = false,
             DiscardCallerRegisterWrite = true,
             LocalSlots = localSlots,
-            CodeOverlay = overlay,
+            Code = overlay.Code,
+            Owner = overlay.Code.Owner,
+            ArgumentCount = _callStack.Count > 0 ? _callStack[^1].ArgumentCount : 0,
         };
 
         _callStack.Add(frame);
