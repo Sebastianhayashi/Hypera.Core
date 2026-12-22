@@ -71,16 +71,48 @@ public sealed class PluginToolRepairTests : IDisposable
     }
 
     [Theory]
-    [InlineData("x/plugins.json", "plugins.json")]
+    [InlineData("x/plugins.json,x/ERB/a.ERB", "plugins.json")]
     [InlineData("x/inner/plugin.json", "x/inner/plugin.json")]
-    [InlineData("x/notes.txt", "plugins/x")]
-    public void AFolderWithoutAUsableManifest_StopsPacking(string file, string named)
+    [InlineData("x/ERB/deeper/a.ERB", "plugins/x")]
+    [InlineData("x/a.erh", "plugins/x")]
+    public void AFolderWithoutAUsableManifest_StopsPacking(string files, string named)
     {
-        string path = Path.Combine(Plugins, file);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "{}");
+        Files(files);
 
         Refused("plugins/x", named);
+    }
+
+    [Theory]
+    [InlineData("OldData/words.txt")]
+    [InlineData("x/notes.txt,x/plugins.json")]
+    [InlineData("x/a/b/c/deep.ERB")]
+    public void AFolderThatIsNoAttemptAtAPlugin_IsDataOfTheGame(string files)
+    {
+        Files(files);
+
+        ShippedPlugins shipped = PluginPackageWriter.PackShipped(Project);
+
+        Assert.Empty(shipped.Results);
+        Assert.All(files.Split(','), file => Assert.False(shipped.IsSource("plugins/" + file)));
+    }
+
+    [Fact]
+    public void AFolderOfDataWithTheNameOfAPluginFile_StopsPacking()
+    {
+        Folder(Plugins, "x");
+        Files("x.hpx/words.txt");
+
+        Refused("plugins/x.hpx", "plugins/x");
+    }
+
+    private void Files(string files)
+    {
+        foreach (string file in files.Split(','))
+        {
+            string path = Path.Combine(Plugins, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{}");
+        }
     }
 
     [Fact]
