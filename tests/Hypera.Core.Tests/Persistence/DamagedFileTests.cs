@@ -48,6 +48,40 @@ public sealed class DamagedFileTests
     }
 
     [Fact]
+    public void ASaveState_WhoseInputTargetIsNoRegister_TakesTheAnswerWithoutAnException()
+    {
+        using HyperaGameHost host = Started();
+        host.Engine.SubmitInput(new InputResponse(host.Engine.PendingInputRequest!.GenerationId, IntValue: 0)); // a new game
+        host.Engine.Step(100_000);
+        using EngineSaveState taken = host.Engine.CaptureSaveState();
+        EngineSaveStatePayload payload = taken.RequirePayload();
+        using var state = new EngineSaveState(
+            taken.Metadata,
+            new EngineSaveStatePayload
+            {
+                Variables = payload.Variables,
+                Characters = payload.Characters,
+                CallStack = payload.CallStack,
+                EventStack = payload.EventStack,
+                SystemFlow = payload.SystemFlow,
+                Console = payload.Console,
+                Graphics = payload.Graphics,
+                Sprites = payload.Sprites,
+                ObjectOwners = payload.ObjectOwners,
+                Engine = payload.Engine with
+                {
+                    PendingScriptInputMeta = payload.Engine.PendingScriptInputMeta! with { TargetRegister = -2 },
+                },
+            });
+
+        Assert.True(host.Engine.ImportSaveState(SaveStateCodec.Serialize(state, 1)).Succeeded);
+        host.Engine.SubmitInput(new InputResponse(host.Engine.PendingInputRequest!.GenerationId, IntValue: 1));
+        host.Engine.Step(100_000);
+
+        Assert.Null(host.Engine.FaultException);
+    }
+
+    [Fact]
     public void ASaveState_ThatClaimsMoreThanItHolds_IsRefusedWithoutReservingIt()
     {
         using HyperaGameHost host = Started();
