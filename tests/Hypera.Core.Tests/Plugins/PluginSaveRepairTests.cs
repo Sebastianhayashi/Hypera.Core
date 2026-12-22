@@ -11,7 +11,13 @@ public sealed class PluginSaveRepairTests : IDisposable
 {
     private readonly LinkerTestKit _kit = new();
 
-    public void Dispose() => _kit.Dispose();
+    private readonly PluginTestDirectory _dir = new();
+
+    public void Dispose()
+    {
+        _kit.Dispose();
+        _dir.Dispose();
+    }
 
     private const string Go = "#HPR_INSTR GO()\n#DIM GOLD\n";
 
@@ -142,5 +148,42 @@ public sealed class PluginSaveRepairTests : IDisposable
         Assert.NotEmpty(result.ErrorMessage!);
         Assert.Equal(before, Snapshot(host.Engine));
         Assert.Equal(undo, host.Engine.UndoCount);
+    }
+
+    private string Fingerprint(string instructions, string name = "A", string version = "1.0.0", int priority = 0) =>
+        Opened($$"""
+            {"schema":1,"id":"alice.print","version":"{{version}}","name":"{{name}}","author":"{{name}}","engine":"6.0",
+             "priority":{{priority}},"instructions":[{{instructions}}]}
+            """).Fingerprint;
+
+    private PluginPackage Opened(string manifest)
+    {
+        string root = PluginTestDirectory.Plugin(_dir.Root, Guid.NewGuid().ToString("N"), manifest, "@H\n@OTHER\n@F\n#FUNCTION\n@G\n#FUNCTIONS\n");
+        PluginLoadResult loaded = PluginPackage.Open(root);
+        Assert.True(loaded.Package is not null, string.Join("\n", loaded.Problems.Select(p => p.ToString())));
+        return loaded.Package;
+    }
+
+    [Fact]
+    public void TheFingerprint_CoversWhatPluginJsonMakesRun_AndNothingElse()
+    {
+        const string One = """{"name":"ONE","params":["INT a"],"handler":"H"}""";
+        const string Two = """{"name":"TWO","returns":"INT","params":[],"handler":"F"}""";
+        string original = Fingerprint(One + "," + Two);
+
+        Assert.Equal(original, Fingerprint(Two + "," + One, name: "B", version: "2.0.0", priority: 5));
+        foreach (string changed in new[]
+        {
+            One.Replace("\"ONE\"", "\"UNO\""),
+            One.Replace("INT a", "STR a"),
+            One.Replace("INT a", "INT a?"),
+            One.Replace("\"H\"", "\"OTHER\""),
+            One.Replace("}", ",\"group\":\"g\"}"),
+        })
+        {
+            Assert.NotEqual(original, Fingerprint(changed + "," + Two));
+        }
+
+        Assert.NotEqual(original, Fingerprint(One + "," + Two.Replace("INT", "STR").Replace("\"F\"", "\"G\"")));
     }
 }

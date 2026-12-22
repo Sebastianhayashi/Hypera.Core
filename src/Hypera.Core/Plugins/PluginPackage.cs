@@ -68,7 +68,42 @@ public sealed class PluginPackage
         ManifestBytes = manifestBytes;
         Bytecode = bytecode;
         Problems = problems;
-        Fingerprint = Convert.ToHexStringLower(SHA256.HashData(bytecode));
+        Fingerprint = ComputeFingerprint(manifest, bytecode);
+    }
+
+    // The code, and then each part of plugin.json that changes what runs. A part that a plugin has nothing of is left
+    // out, so that a new kind of part changes no other plugin's fingerprint.
+    private static string ComputeFingerprint(PluginManifest manifest, byte[] bytecode)
+    {
+        using var content = new MemoryStream();
+        using var writer = new BinaryWriter(content);
+        writer.Write(bytecode);
+
+        if (!manifest.Instructions.IsEmpty)
+        {
+            writer.Write("instructions");
+            writer.Write(manifest.Instructions.Length);
+            foreach (PluginInstruction instruction in manifest.Instructions
+                .OrderBy(static i => i.Signature.Name.ToUpperInvariant(), StringComparer.Ordinal))
+            {
+                writer.Write(instruction.Signature.Name.ToUpperInvariant());
+                writer.Write((byte)instruction.Signature.ReturnKind);
+                writer.Write(instruction.Signature.IsVariadic);
+                writer.Write(instruction.IsForm);
+                writer.Write(instruction.Signature.Parameters.Length);
+                foreach (ExtensionParameter parameter in instruction.Signature.Parameters)
+                {
+                    writer.Write((byte)parameter.Kind);
+                    writer.Write(parameter.IsOptional);
+                }
+
+                writer.Write(instruction.Handler);
+                writer.Write(instruction.Group ?? string.Empty);
+            }
+        }
+
+        writer.Flush();
+        return Convert.ToHexStringLower(SHA256.HashData(content.GetBuffer().AsSpan(0, (int)content.Length)));
     }
 
     public string Location { get; }
@@ -77,7 +112,10 @@ public sealed class PluginPackage
     public PluginVersion Version => Manifest.Version;
     public BytecodeModule Module { get; }
 
-    /// <summary>Lowercase hexadecimal SHA-256 of the code: of <c>plugin.heb</c>, or of the module compiled from a folder.</summary>
+    /// <summary>
+    /// Lowercase hexadecimal SHA-256 of what runs: <c>plugin.heb</c>, or the module compiled from a folder, and the
+    /// instructions of <c>plugin.json</c> in any order. Name, author, version, priority and layout do not count.
+    /// </summary>
     public string Fingerprint { get; }
 
     /// <summary>Warnings found while opening.</summary>
