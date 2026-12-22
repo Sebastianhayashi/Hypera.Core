@@ -73,19 +73,20 @@ public static partial class BytecodeSerializer
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(output);
         using var buffer = new MemoryStream();
+        // A file that needs a feature can be written by whoever has it.
+        var options = new BytecodeReadOptions
+        {
+            SupportedFeatures = (module.RequiredFeatures.IsDefault ? [] : module.RequiredFeatures).ToHashSet(StringComparer.Ordinal),
+        };
         try
         {
             SerializeUnchecked(module, buffer);
-            // A file that needs a feature can be written by whoever has it.
-            var options = new BytecodeReadOptions
-            {
-                SupportedFeatures = (module.RequiredFeatures.IsDefault ? [] : module.RequiredFeatures).ToHashSet(StringComparer.Ordinal),
-            };
             Deserialize(new ReadOnlySpan<byte>(buffer.GetBuffer(), 0, (int)buffer.Length), options, verify: true);
         }
         catch (Exception ex) when (ex is InvalidDataException or ResourceLimitExceededException)
         {
-            throw new InvalidDataException(HyperaLocalizer.Default.Format("diag.heb.unwritable", null, null, ex.Message), ex);
+            string reason = RefusalForAuthor(module, options) ?? ex.Message;
+            throw new InvalidDataException(HyperaLocalizer.Default.Format("diag.heb.unwritable", null, null, reason), ex);
         }
 
         output.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
