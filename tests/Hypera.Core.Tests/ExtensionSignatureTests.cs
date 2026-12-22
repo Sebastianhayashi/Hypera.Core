@@ -107,6 +107,16 @@ public sealed class ExtensionSignatureTests
     }
 
     [Fact]
+    public void Equality_IgnoresNamesAndTheirLetterCase()
+    {
+        var first = new ExtensionSignature("fade", ExtensionValueKind.None, [new(ExtensionValueKind.Int, false, "color")], false);
+        var second = new ExtensionSignature("FADE", ExtensionValueKind.None, [new(ExtensionValueKind.Int, false, "rgb")], false);
+
+        Assert.Equal(first, second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+    }
+
+    [Fact]
     public void Equality_ComparesParameterContent()
     {
         ExtensionSignature first = Sig("INT STR?", name: "Fade");

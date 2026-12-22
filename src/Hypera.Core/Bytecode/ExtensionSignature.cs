@@ -15,9 +15,15 @@ public enum ExtensionValueKind : byte
 }
 
 /// <summary>
-/// One declared parameter of an extension instruction. <paramref name="Name"/> is informational only.
+/// One declared parameter of an extension instruction. <paramref name="Name"/> is informational only and
+/// does not take part in equality.
 /// </summary>
-public readonly record struct ExtensionParameter(ExtensionValueKind Kind, bool IsOptional, string? Name = null);
+public readonly record struct ExtensionParameter(ExtensionValueKind Kind, bool IsOptional, string? Name = null)
+{
+    public bool Equals(ExtensionParameter other) => Kind == other.Kind && IsOptional == other.IsOptional;
+
+    public override int GetHashCode() => HashCode.Combine(Kind, IsOptional);
+}
 
 /// <summary>
 /// Call shape of an instruction that a game imports, or that a plugin provides.
