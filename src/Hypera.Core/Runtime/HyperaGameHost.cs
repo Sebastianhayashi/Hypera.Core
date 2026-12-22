@@ -553,6 +553,30 @@ public sealed class HyperaGameHost : IDisposable
             : gameData.WithReplaceConfig(module.ReplaceConfig);
     }
 
+    /// <summary>
+    /// Makes what goes wrong during a load speak <see cref="HyperaGameLoadOptions.Language"/>, on this thread only.
+    /// Without a language nothing changes: errors then carry their English text.
+    /// </summary>
+    private readonly ref struct LoadLanguage
+    {
+        private readonly bool _entered;
+        private readonly EngineText.Scope _scope;
+
+        public LoadLanguage(string? language)
+        {
+            _entered = language is not null;
+            _scope = _entered ? EngineText.Use(language) : default;
+        }
+
+        public void Dispose()
+        {
+            if (_entered)
+            {
+                _scope.Dispose();
+            }
+        }
+    }
+
     internal static HyperaGameHost LoadFromVfsCore(
         IVirtualFileSystem vfs,
         bool ownsVfs,
@@ -563,6 +587,7 @@ public sealed class HyperaGameHost : IDisposable
         HyperaGameLoadOptions opts = options ?? new HyperaGameLoadOptions();
         IProgress<GameLoadProgress>? progress = opts.Progress;
         CancellationToken ct = opts.CancellationToken;
+        using var language = new LoadLanguage(opts.Language);
 
         static void Report(
             IProgress<GameLoadProgress>? sink,

@@ -47,6 +47,7 @@ public sealed class MixingAudioEngine : IDisposable
     private int _soundEffectMasterVolume = IAudioBackend.MaxVolume;
     private long _nextSequenceId;
     private int _ringCursor;
+    private bool _hasOutputDevice = true;
     private bool _disposed;
 
     public MixingAudioEngine(
@@ -87,6 +88,32 @@ public sealed class MixingAudioEngine : IDisposable
         set { lock (_sync) { _soundEffectMasterVolume = NullAudioBackend.ClampVolume(value); } }
     }
 
+    /// <summary>
+    /// The host sets this to false when nothing pulls samples from the mixer, for example on a machine without an
+    /// audio device. A sound that does not loop then ends at once, so that no script waits for it.
+    /// </summary>
+    public bool HasOutputDevice
+    {
+        get { lock (_sync) { return _hasOutputDevice; } }
+        set
+        {
+            lock (_sync)
+            {
+                _hasOutputDevice = value;
+                if (!value)
+                {
+                    foreach (ActiveVoice voice in _seVoices.Append(_bgmVoice))
+                    {
+                        if (!voice.IsLooping)
+                        {
+                            End(voice);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     public bool ExistSound(string? virtualPathOrName)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -104,18 +131,12 @@ public sealed class MixingAudioEngine : IDisposable
         ValidateChannel(channelIndex);
         ArgumentException.ThrowIfNullOrWhiteSpace(virtualPath);
 
-        (string resolvedPath, DecodedAudioClip? clip) = LoadClipIfPossible(virtualPath, "Audio asset");
+        (string resolvedPath, DecodedAudioClip? clip) = LoadClipIfPossible(virtualPath);
 
         lock (_sync)
         {
             ActiveVoice voice = _seVoices[channelIndex];
-            voice.IsPlaying = true;
-            voice.VirtualPath = resolvedPath;
-            voice.SetVolume(volume);
-            voice.IsLooping = loop;
-            voice.Clip = clip;
-            voice.FrameCursor = 0;
-            voice.SequenceId = ++_nextSequenceId;
+            Start(voice, resolvedPath, clip, volume, loop);
         }
     }
 
@@ -128,7 +149,7 @@ public sealed class MixingAudioEngine : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(virtualPath);
 
-        (string resolvedPath, DecodedAudioClip? clip) = LoadClipIfPossible(virtualPath, "Audio asset");
+        (string resolvedPath, DecodedAudioClip? clip) = LoadClipIfPossible(virtualPath);
 
         lock (_sync)
         {
@@ -160,13 +181,7 @@ public sealed class MixingAudioEngine : IDisposable
             _ringCursor = (chosenSlot + 1) % _seVoices.Length;
 
             ActiveVoice voice = _seVoices[chosenSlot];
-            voice.IsPlaying = true;
-            voice.VirtualPath = resolvedPath;
-            voice.SetVolume(volume);
-            voice.IsLooping = loop;
-            voice.Clip = clip;
-            voice.FrameCursor = 0;
-            voice.SequenceId = ++_nextSequenceId;
+            Start(voice, resolvedPath, clip, volume, loop);
             return chosenSlot;
         }
     }
@@ -247,17 +262,11 @@ public sealed class MixingAudioEngine : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(virtualPath);
 
-        (string resolvedPath, DecodedAudioClip? clip) = LoadClipIfPossible(virtualPath, "BGM asset");
+        (string resolvedPath, DecodedAudioClip? clip) = LoadClipIfPossible(virtualPath);
 
         lock (_sync)
         {
-            _bgmVoice.IsPlaying = true;
-            _bgmVoice.VirtualPath = resolvedPath;
-            _bgmVoice.SetVolume(volume);
-            _bgmVoice.IsLooping = loop;
-            _bgmVoice.Clip = clip;
-            _bgmVoice.FrameCursor = 0;
-            _bgmVoice.SequenceId = ++_nextSequenceId;
+            Start(_bgmVoice, resolvedPath, clip, volume, loop);
         }
     }
 
@@ -344,6 +353,31 @@ public sealed class MixingAudioEngine : IDisposable
         _outputSink.WriteFloat32Interleaved(temp);
     }
 
+    private void Start(ActiveVoice voice, string path, DecodedAudioClip? clip, int volume, bool loop)
+    {
+        voice.IsPlaying = true;
+        voice.VirtualPath = path;
+        voice.SetVolume(volume);
+        voice.IsLooping = loop;
+        voice.Clip = clip;
+        voice.FrameCursor = 0;
+        voice.SequenceId = ++_nextSequenceId;
+
+        // A looping sound plays until it is stopped, even when nobody can hear it.
+        if (!loop && (!_hasOutputDevice || clip is null || clip.FrameCount == 0))
+        {
+            End(voice);
+        }
+    }
+
+    private static void End(ActiveVoice voice)
+    {
+        voice.IsPlaying = false;
+        voice.VirtualPath = null;
+        voice.Clip = null;
+        voice.FrameCursor = 0;
+    }
+
     private void StartFade(ActiveVoice voice, int volume, int durationMs)
     {
         float from = voice.Level;
@@ -375,10 +409,7 @@ public sealed class MixingAudioEngine : IDisposable
                 }
                 else
                 {
-                    voice.IsPlaying = false;
-                    voice.VirtualPath = null;
-                    voice.Clip = null;
-                    voice.FrameCursor = 0;
+                    End(voice);
                     break;
                 }
             }
@@ -412,15 +443,12 @@ public sealed class MixingAudioEngine : IDisposable
             }
             else
             {
-                voice.IsPlaying = false;
-                voice.VirtualPath = null;
-                voice.Clip = null;
-                voice.FrameCursor = 0;
+                End(voice);
             }
         }
     }
 
-    private (string ResolvedPath, DecodedAudioClip? Clip) LoadClipIfPossible(string virtualPath, string errorLabel)
+    private (string ResolvedPath, DecodedAudioClip? Clip) LoadClipIfPossible(string virtualPath)
     {
         string normalized = VfsPathNormalizer.Normalize(virtualPath);
         if (_vfs is null)
@@ -435,25 +463,30 @@ public sealed class MixingAudioEngine : IDisposable
         }
         else if (!SoundAssetResolver.TryResolveSoundPath(_vfs, normalized, out resolvedPath))
         {
-            throw new FileNotFoundException($"{errorLabel} not found in VFS: '{normalized}'.", normalized);
+            return (normalized, null);
         }
 
+        // A file that cannot be played (unknown container, no decoder, damaged data) gives no clip. It must not
+        // stop the script.
         AudioContainerFormat format = NullAudioBackend.DetectFormatFromPath(resolvedPath);
-        if (format == AudioContainerFormat.Unknown)
+        if (format != AudioContainerFormat.Unknown)
         {
-            throw new NotSupportedException($"Unsupported audio container format for '{resolvedPath}'.");
-        }
-
-        byte[] unlockedBytes = SoundAssetResolver.ReadUnlockedBytes(_vfs, resolvedPath);
-        foreach (IAudioStreamDecoder decoder in _decoders)
-        {
-            if (decoder.CanDecode(format, unlockedBytes))
+            try
             {
-                return (resolvedPath, decoder.Decode(unlockedBytes, SampleRate));
+                byte[] unlockedBytes = SoundAssetResolver.ReadUnlockedBytes(_vfs, resolvedPath);
+                foreach (IAudioStreamDecoder decoder in _decoders)
+                {
+                    if (decoder.CanDecode(format, unlockedBytes))
+                    {
+                        return (resolvedPath, decoder.Decode(unlockedBytes, SampleRate));
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
             }
         }
 
-        // Non-WAV compressed formats (.mp3/.ogg/.flac/.m4a) remain tracked as active channels without hardware codec crashes.
         return (resolvedPath, null);
     }
 

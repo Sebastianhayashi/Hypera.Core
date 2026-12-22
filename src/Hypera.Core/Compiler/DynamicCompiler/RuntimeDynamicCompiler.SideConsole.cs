@@ -20,7 +20,7 @@ public sealed partial class RuntimeDynamicCompiler
         int maxInstructions = 200_000,
         bool captureUndoCheckpoint = true)
     {
-        using var language = EngineText.Use(engine?.Language);
+        using var language = EngineText.Use(engine?.Language, engine?.Module);
         ArgumentNullException.ThrowIfNull(engine);
         if (string.IsNullOrWhiteSpace(code))
         {

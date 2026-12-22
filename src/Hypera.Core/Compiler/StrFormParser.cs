@@ -204,11 +204,14 @@ public sealed class StrFormParser
                         {
                             diagnostics.ReportError(
                                 "ERA1302",
-                                expectInt ? "Empty '{}' placeholder in FORM string." : "Empty '%%' placeholder in FORM string.",
+                                expectInt
+                                    ? "Empty '{}' placeholder in FORM string."
+                                    : "'%%' is not a percent sign: nothing stands between the two '%'. Write '\\%' to show a percent sign.",
                                 part.Span,
                                 filePath,
                                 null,
-                                [expectInt ? "{}" : "%%"]);
+                                [expectInt ? "{}" : "%%"],
+                                expectInt ? null : "diag.ERA1302.percent");
                             break;
                         }
 

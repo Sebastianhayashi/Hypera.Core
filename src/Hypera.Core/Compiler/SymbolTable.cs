@@ -249,8 +249,14 @@ public sealed partial class SymbolTable
     private int _defaultLocalSize = 1000;
     private int _defaultLocalsSize = 100;
     private int _defaultLocalfSize = 1000;
-    private int _defaultArgSize = 1000;
-    private int _defaultArgsSize = 100;
+    /// <summary>How many elements of <c>ARG</c> a function has unless the game or the function says otherwise.</summary>
+    public const int HandlerArgSize = 1000;
+
+    /// <summary>The same for <c>ARGS</c>.</summary>
+    public const int HandlerArgsSize = 100;
+
+    private int _defaultArgSize = HandlerArgSize;
+    private int _defaultArgsSize = HandlerArgsSize;
     private int _defaultArgfSize = 1000;
     private bool _dataDiagnosticsFlushed;
 
@@ -440,14 +446,38 @@ public sealed partial class SymbolTable
 
         if (_globalVariables.ContainsKey(macro.Name))
         {
-            diagnostics.ReportError("ERA1203", $"Macro name '{macro.Name}' conflicts with an existing variable.", macro.DeclarationSpan, filePath, null, [macro.Name]);
+            bool engine = !_userGlobalSites.ContainsKey(macro.Name);
+            diagnostics.ReportError(
+                "ERA1203",
+                engine
+                    ? $"'{macro.Name}' belongs to the engine, it is a built-in variable. Give the macro another name."
+                    : $"Macro name '{macro.Name}' conflicts with an existing variable.",
+                macro.DeclarationSpan,
+                filePath,
+                null,
+                [macro.Name],
+                engine ? "diag.ERA1203.Engine" : null);
             return false;
         }
 
         if (BuiltinInstructionCatalog.TryGet(macro.Name, _options.IgnoreCase, _options.UseScopedVariableInstruction, out _))
         {
-            diagnostics.ReportError("ERA1204", $"Macro name '{macro.Name}' conflicts with a built-in instruction.", macro.DeclarationSpan, filePath, null, [macro.Name]);
+            diagnostics.ReportError("ERA1204", $"'{macro.Name}' belongs to the engine, it is a built-in instruction. Give the macro another name.", macro.DeclarationSpan, filePath, null, [macro.Name]);
             return false;
+        }
+
+        // Games may do this on purpose, so it stays allowed.
+        if (IsFunctionLocalBuiltinName(macro.Name)
+            || BuiltinMethodCatalog.TryGet(macro.Name, _options.IgnoreCase, _options.SkiaRealNumericProfile, out _))
+        {
+            diagnostics.ReportWarning(
+                "ERA1204",
+                $"'{macro.Name}' belongs to the engine. The macro replaces every '{macro.Name}' in the code, so the engine's one cannot be used any more.",
+                macro.DeclarationSpan,
+                filePath,
+                null,
+                [macro.Name],
+                "diag.ERA1204.Replaced");
         }
 
         _macros[macro.Name] = macro;
@@ -486,9 +516,14 @@ public sealed partial class SymbolTable
             return false;
         }
 
-        if (_globalVariables.ContainsKey(variable.Name)
-            || _macros.ContainsKey(variable.Name)
-            || IsFunctionLocalBuiltinName(variable.Name))
+        if (IsFunctionLocalBuiltinName(variable.Name)
+            || (_globalVariables.ContainsKey(variable.Name) && !_userGlobalSites.ContainsKey(variable.Name)))
+        {
+            diagnostics.ReportError("ERA1207", $"'{variable.Name}' belongs to the engine, it is a built-in variable. Give yours another name.", span, filePath, null, [variable.Name], "diag.ERA1207.Engine");
+            return false;
+        }
+
+        if (_globalVariables.ContainsKey(variable.Name) || _macros.ContainsKey(variable.Name))
         {
             diagnostics.ReportError("ERA1207", $"Global variable '{variable.Name}' is already defined.", span, filePath, null, [variable.Name]);
             return false;
@@ -497,7 +532,7 @@ public sealed partial class SymbolTable
         if (BuiltinInstructionCatalog.TryGet(variable.Name, _options.IgnoreCase, _options.UseScopedVariableInstruction, out _)
             || BuiltinMethodCatalog.TryGet(variable.Name, _options.IgnoreCase, _options.SkiaRealNumericProfile, out _))
         {
-            diagnostics.ReportError("ERA1208", $"Global variable '{variable.Name}' conflicts with a built-in instruction or method.", span, filePath, null, [variable.Name]);
+            diagnostics.ReportError("ERA1208", $"'{variable.Name}' belongs to the engine, it is a built-in instruction or function. Give yours another name.", span, filePath, null, [variable.Name]);
             return false;
         }
 
