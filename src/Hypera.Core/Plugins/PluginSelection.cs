@@ -89,7 +89,7 @@ public static class PluginSelection
         return new(
             [.. plugins.OrderBy(static c => c.IsShipped)],
             leftOut.ToImmutable(),
-            new PluginSettings([.. entries]));
+            settings with { Entries = [.. entries] });
     }
 
     /// <summary>Why this engine cannot run a plugin at all, or null when it can.</summary>
