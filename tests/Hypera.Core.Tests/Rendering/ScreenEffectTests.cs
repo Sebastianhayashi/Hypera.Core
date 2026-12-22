@@ -426,6 +426,112 @@ public sealed class ScreenEffectTests
         Assert.True(CountPixels(under, SKColors.Lime) < CountPixels(behindPlain, SKColors.Lime));
     }
 
+    [Fact]
+    public void HtmlPrintWithoutNewLine_LeavesTheScriptsTagsOpen()
+    {
+        using EmueraEngine engine = Run("""
+            HPR_TEXT_OUTLINE 0xFF0000, 2
+            HTML_PRINT "<font color='yellow'>", 1
+            HTML_PRINT "AB", 1
+            HPR_TEXT_OUTLINE 0, 0
+            HTML_PRINT "CD", 1
+            PRINT EF
+            HTML_PRINT "</font>", 1
+            HTML_PRINT "GH", 1
+            PRINTL
+            INPUT
+            """);
+
+        Assert.Equal((0xFFFF00FFu, 2), Look(engine, "AB"));
+        Assert.Equal((0xFFFF00FFu, 0), Look(engine, "CD"));
+        Assert.Equal(0, Look(engine, "EF").Width);
+        Assert.Equal((0xC0C0C0FFu, 0), Look(engine, "GH"));
+    }
+
+    [Theory]
+    [InlineData("HTML_PRINT \"<font color='yellow'>A\", 1\nHTML_PRINT \"B</font>\", 1", "B")]
+    [InlineData("HTML_PRINT \"<font color=\", 1\nHTML_PRINT \"'yellow'>AB</font>\", 1", "AB")]
+    public void HtmlPrintWithoutNewLine_KeepsTagsSplitAcrossCalls(string prints, string text)
+    {
+        using EmueraEngine engine = Run("HPR_TEXT_OUTLINE 0xFF0000, 2\n" + prints + "\nPRINTL\nINPUT");
+
+        Assert.Equal((0xFFFF00FFu, 2), Look(engine, text));
+    }
+
+    [Fact]
+    public void HtmlPrintWithoutNewLine_EffectTurnedOffInsideADivDoesNotReachLaterText()
+    {
+        using EmueraEngine engine = Run("""
+            HPR_TEXT_OUTLINE 0xFF0000, 2
+            HTML_PRINT "<div rect='0,0,200,50'>XY", 1
+            HPR_TEXT_OUTLINE 0, 0
+            HTML_PRINT "AB", 1
+            HTML_PRINT "</div>", 1
+            PRINTL
+            INPUT
+            """);
+        ConsoleRenderPart div = engine.ConsoleBuffer.CaptureScene().VisibleLines
+            .SelectMany(l => l.Parts).Single(p => p.Div is not null);
+        var parts = div.Div!.Children.SelectMany(l => l.Parts).ToList();
+
+        Assert.Equal(2, parts.Single(p => p.Text == "XY").OutlineWidth);
+        Assert.Equal(0, parts.Single(p => p.Text == "AB").OutlineWidth);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HtmlPrintWithoutNewLine_ScriptsReadBackWhatTheyWrote(bool effects)
+    {
+        const string written = "<font color='yellow'>AB</font>";
+        using EmueraEngine engine = Run("INPUT");
+        VirtualConsoleBuffer console = engine.ConsoleBuffer;
+        console.SetTextOutline(0xFF0000, effects ? 2 : 0);
+        console.SetTextBackground(0x0000FF, effects ? (byte)255 : (byte)0);
+
+        void Print()
+        {
+            foreach (string fragment in new[] { "<font color='yellow'>", "AB", "</font>" })
+            {
+                console.HtmlPrint(fragment, noNewLine: true);
+            }
+        }
+
+        static IEnumerable<object> Looks(ConsoleLine line) =>
+            line.Parts.Select(p => (object)(p.Text, p.X, p.ColorRgba, p.OutlineWidth, p.BackgroundRgba));
+
+        Print();
+        ConsoleLine pending = console.CaptureScene().VisibleLines[^1];
+        Assert.Equal(written, console.HtmlPopPrintingStr());
+
+        Print();
+        console.NewLine();
+        Assert.Equal(written, console.HtmlGetPrintedStr());
+        Assert.Equal(Looks(pending), Looks(console.CaptureScene().VisibleLines[^1]));
+    }
+
+    [Fact]
+    public void SaveState_KeepsTheEffectsOfAPendingHtmlFragment()
+    {
+        using EmueraEngine source = Run("INPUT");
+        source.ConsoleBuffer.SetTextOutline(0xFF0000, 2);
+        source.ConsoleBuffer.HtmlPrint("AB", noNewLine: true);
+        source.ConsoleBuffer.SetTextOutline(0, 0);
+        using EngineSaveState state = source.CaptureSaveState();
+        using EmueraEngine target = Run("INPUT");
+
+        Assert.True(target.ImportSaveState(SaveStateCodec.Serialize(state)).Succeeded);
+
+        Assert.Equal(2, TextParts(target).Single(p => p.Text == "AB").OutlineWidth);
+        Assert.Equal("AB", target.ConsoleBuffer.HtmlPopPrintingStr());
+    }
+
+    private static (uint Color, int Width) Look(EmueraEngine engine, string text)
+    {
+        ConsoleRenderPart part = TextParts(engine).Single(p => p.Text == text);
+        return (part.ColorRgba, part.OutlineWidth);
+    }
+
     private static void AssertKept(SKBitmap plain, SKBitmap decorated, SKColor color)
     {
         SKColor[] before = plain.Pixels;
