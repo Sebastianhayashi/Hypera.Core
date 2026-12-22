@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Hypera.Diagnostics;
 using Hypera.VirtualFs;
 
 namespace Hypera.Plugins;
@@ -6,12 +7,13 @@ namespace Hypera.Plugins;
 /// <summary>Writes a plugin as a single <c>.hpx</c> file: a <c>.hep</c> v2 container with deterministic bytes.</summary>
 public static class PluginPackageWriter
 {
-    public static byte[] ToBytes(PluginPackage package)
+    /// <param name="builtAtUtc">The build time to record. Without one the file records none.</param>
+    public static byte[] ToBytes(PluginPackage package, DateTimeOffset? builtAtUtc = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         var options = new HepWriteOptions
         {
-            BuiltAtUtc = DateTimeOffset.UnixEpoch,
+            BuiltAtUtc = builtAtUtc,
             UseAutoDictionary = false,
         };
         using var output = new MemoryStream();
@@ -25,41 +27,106 @@ public static class PluginPackageWriter
     }
 
     /// <summary>
-    /// Opens the plugin at <paramref name="sourcePath"/> and writes it to <paramref name="outputPath"/>.
-    /// Nothing is written when the result has errors.
+    /// Checks what lies in <c>plugins/</c> of a game project and compiles the plugin folders there to the files that
+    /// the game package carries in their place. Every <c>.hpx</c> file and folder has to be a plugin that this engine
+    /// can use, and no two may be the same file or plugin. The results tell what stands in the way.
     /// </summary>
-    /// <summary>
-    /// Compiles the plugin folders in <c>plugins/</c> of a game project to the files that the game package carries
-    /// in their place. Folders that cannot be used give no entry and keep their problems in the results.
-    /// </summary>
-    public static ShippedPlugins PackShipped(string gameDirectory)
+    /// <param name="include">
+    /// False for a path the author leaves out, asked with <c>plugins/name.hpx</c> and, for folders, <c>plugins/name/</c>.
+    /// What is left out is not looked at.
+    /// </param>
+    public static ShippedPlugins PackShipped(
+        string gameDirectory,
+        Func<string, bool>? include = null,
+        DateTimeOffset? builtAtUtc = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gameDirectory);
         var entries = ImmutableArray.CreateBuilder<(string VirtualPath, byte[] Data)>();
         var folders = ImmutableArray.CreateBuilder<string>();
         var results = ImmutableArray.CreateBuilder<PluginLoadResult>();
+        var included = ImmutableArray.CreateBuilder<PluginPackage>();
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
         string root = Path.Combine(gameDirectory, "plugins");
-        if (Directory.Exists(root))
+        IEnumerable<string> paths = !Directory.Exists(root) ? [] : Directory.EnumerateDirectories(root)
+            .Where(static f => !Path.GetFileName(f).StartsWith('.'))
+            .Concat(Directory.EnumerateFiles(root)
+                .Where(static f => f.EndsWith(PluginPackage.Extension, StringComparison.OrdinalIgnoreCase)))
+            .Order(StringComparer.Ordinal);
+        foreach (string path in paths)
         {
-            foreach (string folder in Directory.EnumerateDirectories(root).Order(StringComparer.Ordinal))
+            bool isFolder = Directory.Exists(path);
+            string name = Path.GetFileName(path);
+            string shown = "plugins/" + name;
+            string target = isFolder ? shown + PluginPackage.Extension : shown;
+            bool hasManifest = isFolder && File.Exists(Path.Combine(path, PluginManifest.FileName));
+            if (hasManifest)
             {
-                string name = Path.GetFileName(folder);
-                if (name.StartsWith('.') || !File.Exists(Path.Combine(folder, PluginManifest.FileName)))
-                {
-                    continue;
-                }
-
-                PluginLoadResult result = PluginPackage.Open(folder);
                 folders.Add(name);
-                results.Add(result);
-                if (result.Package is { } package)
+            }
+
+            if (include is not null && !(include(target) && (!isFolder || include(shown + "/"))))
+            {
+                continue;
+            }
+
+            PluginLoadResult result = isFolder && !hasManifest ? NotAPlugin(path, shown) : PluginPackage.Open(path);
+            if (result.Package is { } opened && PluginSelection.CheckEngine(opened) is { } tooNew)
+            {
+                result = Refuse(result, tooNew with { Severity = DiagnosticSeverity.Error });
+            }
+
+            if (!files.TryAdd(target, shown))
+            {
+                result = Refuse(result, PluginProblems.Error(
+                    "HPX1109", path, "'{0}' and '{1}' would become the same file in the package.", files[target], shown));
+            }
+            else if (result.Id is { } id && !ids.TryAdd(id, shown))
+            {
+                result = Refuse(result, PluginProblems.Error(
+                    "HPX1110", path, "'{0}' and '{1}' are both the plugin '{2}'.", ids[id], shown, id));
+            }
+
+            results.Add(result);
+            if (result.Package is { } package)
+            {
+                included.Add(package);
+                if (isFolder)
                 {
-                    entries.Add(($"plugins/{name}{PluginPackage.Extension}", ToBytes(package)));
+                    entries.Add((target, ToBytes(package, builtAtUtc)));
                 }
             }
         }
 
-        return new ShippedPlugins(entries.ToImmutable(), folders.ToImmutable(), results.ToImmutable());
+        return new ShippedPlugins(entries.ToImmutable(), folders.ToImmutable(), results.ToImmutable())
+        {
+            Included = included.ToImmutable(),
+        };
+    }
+
+    private static PluginLoadResult Refuse(PluginLoadResult result, Diagnostic problem) =>
+        result with { Package = null, Problems = result.Problems.Add(problem) };
+
+    /// <summary>Why a folder without a <c>plugin.json</c> directly inside is not a plugin.</summary>
+    private static PluginLoadResult NotAPlugin(string folder, string shown)
+    {
+        var inside = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2 };
+        string? deeper = Directory.EnumerateFiles(folder, PluginManifest.FileName, inside)
+            .Order(StringComparer.Ordinal)
+            .FirstOrDefault();
+        string? other = Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal).FirstOrDefault();
+        Diagnostic problem = deeper is not null
+            ? PluginProblems.Error(
+                "HPX1108", folder, "'{0}' is not a plugin: plugin.json has to lie directly inside it, not at '{1}'.",
+                shown, $"{shown}/{Path.GetRelativePath(folder, deeper).Replace('\\', '/')}")
+                with { MessageKey = "diag.HPX1108.Deeper" }
+            : other is not null
+                ? PluginProblems.Error(
+                    "HPX1108", folder, "'{0}' is not a plugin: it has '{1}', but no file called plugin.json.",
+                    shown, Path.GetFileName(other))
+                    with { MessageKey = "diag.HPX1108.Name" }
+                : PluginProblems.Error("HPX1108", folder, "'{0}' is not a plugin: it has no plugin.json.", shown);
+        return new(folder, null, null, [problem]);
     }
 
     public static PluginLoadResult Pack(string sourcePath, string outputPath)
@@ -86,13 +153,16 @@ public static class PluginPackageWriter
 
 /// <summary>What <see cref="PluginPackageWriter.PackShipped"/> made of the plugin folders of a game project.</summary>
 /// <param name="Entries">The <c>.hpx</c> files to add to the game package.</param>
-/// <param name="Folders">Names of the plugin folders below <c>plugins/</c>.</param>
-/// <param name="Results">One result for each folder, with its problems.</param>
+/// <param name="Folders">Names of the folders with a <c>plugin.json</c> below <c>plugins/</c>, left out or not.</param>
+/// <param name="Results">One result for each folder and file that was looked at, with its problems.</param>
 public sealed record ShippedPlugins(
     ImmutableArray<(string VirtualPath, byte[] Data)> Entries,
     ImmutableArray<string> Folders,
     ImmutableArray<PluginLoadResult> Results)
 {
+    /// <summary>The plugins the game package carries, whether they were folders or files.</summary>
+    public ImmutableArray<PluginPackage> Included { get; init; } = [];
+
     public bool Failed => Results.Any(static r => r.Package is null);
 
     /// <summary>Whether a file of the project is a source of one of these plugins, which the package leaves out.</summary>

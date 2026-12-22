@@ -27,7 +27,7 @@ internal static partial class VmBuiltinExecutor
                 long times = w.GetInt(1);
                 if (times <= 0 || string.IsNullOrEmpty(unit)) return string.Empty;
                 if (times == 1) return unit;
-                var sb = new StringBuilder(checked(unit.Length * (int)times));
+                var sb = new StringBuilder(ScriptStringLength.Require(unit.Length, times));
                 for (int i = 0; i < times; i++) sb.Append(unit);
                 return sb.ToString();
             }

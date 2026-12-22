@@ -635,9 +635,26 @@ public sealed partial class RuntimeDynamicCompiler
                 return IsFunctionIndependentExpr(binary.Left) && IsFunctionIndependentExpr(binary.Right);
 
             case TernaryExpr ternary:
-                return IsFunctionIndependentExpr(ternary.Condition)
-                    && IsFunctionIndependentExpr(ternary.TrueExpr)
-                    && IsFunctionIndependentExpr(ternary.FalseExpr);
+                for (ExprNode rest = ternary; ; )
+                {
+                    if (rest is not TernaryExpr arm)
+                    {
+                        return IsFunctionIndependentExpr(rest);
+                    }
+
+                    if (!IsFunctionIndependentExpr(arm.Condition) || !IsFunctionIndependentExpr(arm.TrueExpr))
+                    {
+                        return false;
+                    }
+
+                    rest = arm.FalseExpr;
+                }
+
+            case ChainExpr chain:
+                return IsFunctionIndependentExpr(chain.First) && chain.Steps.TrueForAll(IsFunctionIndependentExpr);
+
+            case ChainValueExpr:
+                return true;
 
             case KeywordSubscriptExpr kw:
                 return IsFunctionIndependentExpr(kw.KeyStringExpr);

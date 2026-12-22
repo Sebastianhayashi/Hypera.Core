@@ -179,15 +179,19 @@ public sealed partial class ErbProjectCompiler
                     }
                     else if (stream.Current.Kind == ErbTokenKind.CloseParen)
                     {
+                        // A stray ')' is skipped with the rest of the broken parameter, or this never ends.
+                        stream.Advance();
                         if (parenDepth == 0)
                         {
-                            // Consumed also without an opening bracket, or the list would be read here for ever.
-                            stream.Advance();
-                            break;
+                            if (parenthesized)
+                            {
+                                break;
+                            }
+
+                            continue;
                         }
 
                         parenDepth--;
-                        stream.Advance();
                     }
                     else if (parenDepth == 0 && stream.Current.Kind == ErbTokenKind.Comma)
                     {

@@ -19,7 +19,34 @@ public sealed record PluginLoadResult(
     string Location,
     PluginPackage? Package,
     string? Id,
-    ImmutableArray<Diagnostic> Problems);
+    ImmutableArray<Diagnostic> Problems)
+{
+    /// <summary><see cref="PathOf"/>, followed by line and column when the problem has them.</summary>
+    public string PlaceOf(Diagnostic problem) => problem.Span.StartLine > 0
+        ? string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{PathOf(problem)}({problem.Span.StartLine},{problem.Span.StartColumn})")
+        : PathOf(problem);
+
+    /// <summary>The file a problem is about, as seen from where <see cref="Location"/> is.</summary>
+    public string PathOf(Diagnostic problem)
+    {
+        string? file = problem.FilePath;
+        bool onDisk = Directory.Exists(Location);
+        if (string.IsNullOrEmpty(file) || file == Location)
+        {
+            return Location;
+        }
+
+        // The manifest is named together with the folder already, a script only from inside it.
+        if (file != PluginPackage.ManifestPath(Location) && !Path.IsPathRooted(file))
+        {
+            file = Location.TrimEnd('/', '\\') + "/" + file;
+        }
+
+        return onDisk ? file.Replace('/', Path.DirectorySeparatorChar) : file;
+    }
+}
 
 /// <summary>A validated, compiled plugin.</summary>
 public sealed class PluginPackage
@@ -110,14 +137,18 @@ public sealed class PluginPackage
         });
     }
 
-    /// <summary>Plugin files are untrusted: whatever one of them provokes stays its own problem.</summary>
+    /// <summary>
+    /// Plugin files are untrusted: whatever one of them provokes stays its own problem, running out of memory
+    /// included, and there is a limit to how many problems it can report.
+    /// </summary>
     private static PluginLoadResult Guard(string location, Func<PluginLoadResult> open)
     {
         try
         {
-            return open();
+            PluginLoadResult result = open();
+            return result with { Problems = PluginProblems.Limit(result.Problems, location) };
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex)
         {
             return Failed(location, PluginProblems.Error("HPX1102", location, "The plugin cannot be read: {0}", ex.Message));
         }
@@ -334,7 +365,7 @@ public sealed class PluginPackage
         {
             module = BytecodeSerializer.Deserialize(bytecode, new BytecodeReadOptions { MaxDecodeParallelism = 1 }, verify: true);
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex)
         {
             return new(location, null, manifest!.Id, problems.Add(
                 PluginProblems.Error("HPX1107", location, "plugin.heb is not valid bytecode for this engine: {0}", ex.Message)));
@@ -351,7 +382,7 @@ public sealed class PluginPackage
         byte[] bytecode,
         ImmutableArray<Diagnostic> problems)
     {
-        problems = problems.AddRange(PluginValidator.Validate(manifest, module, location));
+        problems = PluginProblems.Limit(problems.AddRange(PluginValidator.Validate(manifest, module, location)), location);
         PluginPackage? package = problems.HasErrors()
             ? null
             : new PluginPackage(location, manifest, module, manifestBytes, bytecode, problems);

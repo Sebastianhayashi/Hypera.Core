@@ -96,33 +96,22 @@ public sealed class ReplayPlayer : IDisposable
             throw new InvalidOperationException(EngineText.Of("diag.runtime.replay_init_detached"));
         }
 
-        string actualFingerprint = _engine.ComputeModuleFingerprint();
-        if (!_options.AllowFingerprintMismatch &&
-            !string.IsNullOrWhiteSpace(_tape.Header.ModuleFingerprint) &&
-            !string.Equals(actualFingerprint, _tape.Header.ModuleFingerprint, StringComparison.OrdinalIgnoreCase))
+        // The engine given is checked before the factory is asked, so that a refused replay leaves the host as it was.
+        ReplayDivergence? refused = CheckEngine();
+        if (refused is null && _tape.InitialSnapshotBytes.Length == 0 && cleanEngineFactory is not null)
         {
-            var div = new ReplayDivergence(
-                ReplayDivergenceKind.FingerprintMismatch,
-                EventIndex: 0,
-                InputIndex: 0,
-                Message: $"Replay module fingerprint mismatch: tape expects '{_tape.Header.ModuleFingerprint}', loaded engine has '{actualFingerprint}'.",
-                Expected: _tape.Header.ModuleFingerprint,
-                Actual: actualFingerprint);
-            LastDivergence = div;
-            return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
+            RestoreOriginalEngineSettings();
+            _engine = cleanEngineFactory(_tape.Header.InitialRandomSeed, _replayingBoundary);
+            _originalBoundary = SystemNondeterministicBoundary.Default;
+            _originalEnvironment = _engine.HostEnvironment;
+            _originalMaxUndoSteps = _engine.MaxUndoSteps;
+            refused = CheckEngine();
         }
 
-        if (!_options.AllowPluginMismatch &&
-            _tape.Header.Plugins is { } recorded &&
-            PluginStamp.DescribeDifference(recorded, PluginStamp.Of(_engine.Module)) is { } difference)
+        if (refused is not null)
         {
-            var div = new ReplayDivergence(
-                ReplayDivergenceKind.PluginMismatch,
-                EventIndex: 0,
-                InputIndex: 0,
-                Message: EngineText.Of("diag.replay_plugin_mismatch", difference));
-            LastDivergence = div;
-            return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
+            LastDivergence = refused;
+            return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, refused);
         }
 
         _eventCursor = 0;
@@ -149,19 +138,6 @@ public sealed class ReplayPlayer : IDisposable
                     DescribeInitialSnapshotFailure(restore));
                 LastDivergence = div;
                 return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
-            }
-        }
-        else if (cleanEngineFactory is not null)
-        {
-            RestoreOriginalEngineSettings();
-            _engine = cleanEngineFactory(_tape.Header.InitialRandomSeed, _replayingBoundary);
-            _originalBoundary = SystemNondeterministicBoundary.Default;
-            _originalEnvironment = _engine.HostEnvironment;
-            _originalMaxUndoSteps = _engine.MaxUndoSteps;
-            AttachBoundaryToEngine(_engine);
-            if (_engine.IsAtCleanInitialState)
-            {
-                _engine.StartSystemFlow();
             }
         }
         else if (_engine.IsAtCleanInitialState)
@@ -195,6 +171,37 @@ public sealed class ReplayPlayer : IDisposable
 
         _initialized = true;
         return AdvanceUntilInputOrStop();
+    }
+
+    /// <summary>Why the current engine cannot play the tape: it runs another game or other plugins.</summary>
+    private ReplayDivergence? CheckEngine()
+    {
+        string actualFingerprint = _engine.ComputeModuleFingerprint();
+        if (!_options.AllowFingerprintMismatch &&
+            !string.IsNullOrWhiteSpace(_tape.Header.ModuleFingerprint) &&
+            !string.Equals(actualFingerprint, _tape.Header.ModuleFingerprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return new ReplayDivergence(
+                ReplayDivergenceKind.FingerprintMismatch,
+                EventIndex: 0,
+                InputIndex: 0,
+                Message: $"Replay module fingerprint mismatch: tape expects '{_tape.Header.ModuleFingerprint}', loaded engine has '{actualFingerprint}'.",
+                Expected: _tape.Header.ModuleFingerprint,
+                Actual: actualFingerprint);
+        }
+
+        if (!_options.AllowPluginMismatch &&
+            _tape.Header.Plugins is { } recorded &&
+            PluginStamp.DescribeDifference(recorded, PluginStamp.Of(_engine.Module)) is { } difference)
+        {
+            return new ReplayDivergence(
+                ReplayDivergenceKind.PluginMismatch,
+                EventIndex: 0,
+                InputIndex: 0,
+                Message: EngineText.Of("diag.replay_plugin_mismatch", difference));
+        }
+
+        return null;
     }
 
     private string DescribeInitialSnapshotFailure(SaveStateRestoreResult restore)
@@ -385,7 +392,18 @@ public sealed class ReplayPlayer : IDisposable
         // 1. Check whether an embedded keyframe gets us closer (or is needed to move backwards).
         // A keyframe that cannot be restored (one of an older .hss format, say) is passed over: the turns
         // are replayed instead, from the start when moving backwards.
-        bool needRewind = !_initialized || clampedTarget < _currentInputIndex;
+        bool needRewind = clampedTarget < _currentInputIndex;
+        // Keyframes skip the start of the tape, so the plugins and the fingerprint are checked before any of them.
+        if (!_initialized)
+        {
+            ReplayStepResult first = Initialize(cleanEngineFactory);
+            if (first.Divergence?.Kind is ReplayDivergenceKind.FingerprintMismatch or ReplayDivergenceKind.PluginMismatch)
+            {
+                return new ReplaySeekResult(false, clampedTarget, _currentInputIndex, false, null, _engine.Status, first.Divergence);
+            }
+
+            needRewind = !first.Succeeded;
+        }
         int keyframeLimit = clampedTarget;
         while (_canSeekWithKeyframes && FindNearestKeyframeAtOrBefore(keyframeLimit) is { } keyframe &&
                (needRewind || keyframe.InputIndex > _currentInputIndex))
