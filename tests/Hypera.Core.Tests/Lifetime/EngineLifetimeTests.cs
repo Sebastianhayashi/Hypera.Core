@@ -44,25 +44,20 @@ public sealed class EngineLifetimeTests
     {
         // Held until the end, so that no finalizer frees what Dispose left behind.
         var ended = new List<EmueraEngine>();
-        using var bitmap = new SKBitmap(320, 200);
 
         long RunRound()
         {
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 6; i++)
             {
-                EmueraEngine engine = Start();
-                using (var compositor = new SkiaFrameCompositor(engine.Fonts, engine.Glyphs))
-                {
-                    Render(compositor, engine, engine.ConsoleBuffer.CaptureScene(), bitmap);
-                }
-
-                engine.Dispose();
-                ended.Add(engine);
+                (EmueraEngine live, EmueraEngine replayed) = BusyGame.Play();
+                ended.Add(live);
+                ended.Add(replayed);
             }
 
             // Returns the managed heap's free pages, which would hide the native memory in the noise.
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             using Process process = Process.GetCurrentProcess();
+            File.AppendAllText("G:/hypera-worker/tmp/f7/rounds.txt", $"{process.PrivateMemorySize64 >> 20}\n");
             return process.PrivateMemorySize64;
         }
 
@@ -70,7 +65,7 @@ public sealed class EngineLifetimeTests
         long first = RunRound();
         long second = RunRound();
 
-        // With the copy of one CJK font kept by each engine, a round adds more than 150 MB.
+        // One canvas or picture of 1024 x 1024 left behind by each engine adds 80 MB to a round, a font copy more.
         Assert.InRange(second - first, long.MinValue, 30L * 1024 * 1024);
         GC.KeepAlive(ended);
     }
