@@ -348,6 +348,7 @@
   "diag.ERA1934": "The plugin does not define '{0}' and the game might, so a plugin cannot test for it where a constant is required.",
   "diag.ERA1935": "The function '@{0}' is not in this plugin. It is looked up in the game when the code runs.",
   "diag.ERA1936": "The name '{0}' of '{1}' is looked up in the game when the code runs.",
+  "diag.ERA1937": "HPR_HASINSTR(\"{0}\") can only give 0 here: '{0}' is neither declared nor built into the engine. Check the spelling, or declare it with #HPR_INSTR, #HPR_FUNC or #HPR_FUNCS.",
   "diag.runtime.unknown_index_name": "Variable '{0}' has no index named '{1}' in this game.",
   "diag.runtime.extension_unbound": "No plugin serves the extension instruction '{0}'.",
   "diag.runtime.wait_in_synchronous_call": "'@{0}' waited for input, but a run-time string, GETMETH or the debug console needs its value at once.",

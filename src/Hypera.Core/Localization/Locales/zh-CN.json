@@ -348,6 +348,7 @@
   "diag.ERA1934": "插件没有定义“{0}”，而游戏可能定义了它，插件不能在需要常量的地方检测它。",
   "diag.ERA1935": "本插件里没有函数“@{0}”，运行时会到游戏里查找。",
   "diag.ERA1936": "“{1}”的名字“{0}”会在运行时到游戏里查找。",
+  "diag.ERA1937": "这里的 HPR_HASINSTR(\"{0}\") 只可能得到 0：'{0}' 既没有声明，也不是引擎内置的。请检查拼写，或用 #HPR_INSTR、#HPR_FUNC、#HPR_FUNCS 声明它。",
   "diag.runtime.unknown_index_name": "这个游戏的变量 '{0}' 没有名为 '{1}' 的下标。",
   "diag.runtime.extension_unbound": "没有插件承接扩展指令 '{0}'。",
   "diag.runtime.wait_in_synchronous_call": "“@{0}”在等待输入，但运行时字符串、GETMETH 和调试控制台必须立刻得到它的值。",

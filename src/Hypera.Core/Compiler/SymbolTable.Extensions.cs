@@ -63,6 +63,7 @@ public sealed partial class SymbolTable
     private readonly Dictionary<string, ExtensionDeclaration> _extensionsByName = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly HashSet<(string Code, string Name, string File)> _reportedGameLookups = [];
+    private readonly HashSet<(string Name, SourceSpan Span, string? File)> _reportedMissingInstructions = [];
 
     internal void ReportUnknownName(string name, SourceSpan span, string? filePath, DiagnosticBag diagnostics) =>
         diagnostics.ReportError(
@@ -75,6 +76,35 @@ public sealed partial class SymbolTable
             null,
             [name],
             External.IsPluginUnit ? "diag.ERA1426.Plugin" : null);
+
+    /// <summary>A constant name that nothing declares and the engine does not have is most likely misspelt.</summary>
+    internal void ReportAlwaysMissingInstruction(ExprNode asked, SourceSpan span, string? filePath, DiagnosticBag diagnostics)
+    {
+        if (ConstantName(asked) is not { } name
+            || TryGetExtension(name, out _)
+            || BuiltinInstructionCatalog.TryGet(name, _options.IgnoreCase, _options.UseScopedVariableInstruction, out _)
+            || BuiltinMethodCatalog.TryGet(name, _options.IgnoreCase && !_options.CompatiFunctionNoIgnoreCase, _options.SkiaRealNumericProfile, out _)
+            || !_reportedMissingInstructions.Add((name, span, filePath)))
+        {
+            return;
+        }
+
+        diagnostics.ReportWarning(
+            "ERA1937",
+            $"HPR_HASINSTR(\"{name}\") can only give 0 here: '{name}' is neither declared nor built into the engine.",
+            span,
+            filePath,
+            null,
+            [name]);
+    }
+
+    /// <summary>The value of a string that is known when the code is compiled.</summary>
+    internal static string? ConstantName(ExprNode? name) => name switch
+    {
+        StrLiteralExpr literal => literal.Value,
+        VariableAccessExpr { Variable: { IsConst: true, IsCalc: false, DefaultStrValues: { IsDefaultOrEmpty: false } values }, Subscripts.Length: 0 } => values[0],
+        _ => null,
+    };
 
     /// <summary>
     /// Lists, for a plugin unit, a function that is looked for in the game when the code runs. A misspelt name can

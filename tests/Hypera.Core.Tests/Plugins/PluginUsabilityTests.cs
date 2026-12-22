@@ -123,4 +123,18 @@ public sealed class PluginUsabilityTests : IDisposable
             }
         }
     }
+
+    [Fact]
+    public void AskingForAMisspeltInstruction_WarnsAtThatPlace()
+    {
+        PluginLoadResult result = Open(
+            Script + "RESULT = HPR_HASINSTR(\"PRINTLL\")\nRESULT = HPR_HASINSTR(\"PRINTL\") + HPR_HASINSTR(\"STRLENS\") + HPR_HASINSTR(\"other\")\nRESULT = HPR_HASINSTR(RESULTS)\n",
+            header: "#HPR_INSTR OTHER()\n");
+
+        Diagnostic warning = Assert.Single(result.Problems, p => p.Code == "ERA1937");
+        Assert.NotNull(result.Package);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(3, warning.Span.StartLine);
+        Assert.All(Languages, language => Assert.Contains("HPR_HASINSTR(\"PRINTLL\")", Text(warning, language), StringComparison.Ordinal));
+    }
 }

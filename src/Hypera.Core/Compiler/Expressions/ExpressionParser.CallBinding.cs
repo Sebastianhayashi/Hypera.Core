@@ -322,6 +322,11 @@ public sealed partial class ExpressionParser
                     }
                 }
 
+                if (spec.Kind == BuiltinMethodKind.HPR_HASINSTR && resolvedArgs is [ExprNode asked])
+                {
+                    _symbols.ReportAlwaysMissingInstruction(asked, callSpan, ctx.FilePath, ctx.Diagnostics);
+                }
+
                 bool canFold = spec.CanConstantFold
                     || (_symbols.Options.OptimizationProfile != BytecodeOptimizationProfile.DebugUnoptimized
                         && spec.Kind is BuiltinMethodKind.COLOR_FROMNAME or BuiltinMethodKind.GETNUM);
