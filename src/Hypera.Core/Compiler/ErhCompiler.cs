@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Hypera.Bytecode;
 using Hypera.Diagnostics;
 
@@ -15,6 +16,7 @@ public sealed partial class ErhCompiler
 
     private readonly SymbolTable _symbols;
     private readonly ErbLexer _lexer;
+    private long _macroTextLength;
     private readonly ExpressionParser _expressionParser;
     private readonly CompileTimeConstantFolder _constantFolder;
 
@@ -445,6 +447,20 @@ public sealed partial class ErhCompiler
         string body = bodyTokens.IsEmpty
             ? string.Empty
             : line.Text[bodyStart..Math.Min(line.Text.Length, bodyTokens[^1].Span.EndColumn - line.StartColumn + 1)];
+        // A game file keeps this text for the code that is compiled while the game runs, and no reader accepts more.
+        (int one, int all) = (BytecodeReadOptions.Default.MaxMacroBodyLength, BytecodeReadOptions.Default.MaxMacroTextLength);
+        _macroTextLength += body.Length;
+        if (body.Length > one || _macroTextLength > all)
+        {
+            diagnostics.ReportError(
+                "ERA1131",
+                $"The text of the macro '{macroName}' is too long: a published game holds {one} characters for one macro and {all} for all together.",
+                macroSpan,
+                line.FilePath,
+                null,
+                [macroName, one.ToString(CultureInfo.InvariantCulture), all.ToString(CultureInfo.InvariantCulture)]);
+        }
+
         _symbols.TryAddMacro(new DefineMacroSymbol(macroName, bodyTokens, macroSpan, body), line.FilePath, diagnostics);
     }
 

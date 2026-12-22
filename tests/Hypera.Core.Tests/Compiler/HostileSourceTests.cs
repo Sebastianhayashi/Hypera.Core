@@ -145,6 +145,19 @@ public sealed class HostileSourceTests
     }
 
     [Fact]
+    public void MacroThatAGameFileCannotHold_IsAnErrorAtItsDefinition()
+    {
+        const string source = "@SYSTEM_TITLE\nQUIT\n";
+        string longest = "#DEFINE BIG \"" + Repeat("a", (64 * 1024) - 2) + "\"\n";
+
+        Assert.Empty(Problems((longest, source)));
+        Diagnostic problem = Problems((longest.Replace("a\"", "aa\""), source))[0];
+
+        Assert.Equal("ERA1131", problem.Code);
+        Assert.Equal(2, problem.Span.StartLine); // after the line that Problems puts first
+    }
+
+    [Fact]
     public void OrdinaryMacroUse_HasNoTotalLimit() => Assert.Empty(Problems((
         "#DEFINE SUM 1" + Repeat("+A", 100) + "\n",
         "@SYSTEM_TITLE\n" + Repeat("R = SUM\n", 25_000))));
@@ -165,7 +178,8 @@ public sealed class HostileSourceTests
             ("", "@SYSTEM_TITLE\nR = 1" + Repeat("+1", 300_000) + "+A" + Repeat("+A", 300_000) + "\n"),
             Constructs["paren"](1_000),
             Constructs["mixed"](25),
-            ("#DEFINE BIG 1" + Repeat("+1", 50_000) + "\n", "@SYSTEM_TITLE\n" + Repeat("A = BIG\n", 2_000)),
+            ("#DEFINE BIG 1" + Repeat("+1", 30_000) + "\n", "@SYSTEM_TITLE\n" + Repeat("A = BIG\n", 2_000)),
+            ("#DEFINE BIG 1" + Repeat("+1", 50_000) + "\n", "@SYSTEM_TITLE\n"),
             Title("CALL F" + Repeat(", 1", 70_000), rest: "@F\n"),
             Constructs["select"](1_100),
             Title(Repeat("REPEAT 1\n", 1_100)),
@@ -174,7 +188,7 @@ public sealed class HostileSourceTests
         var seen = new HashSet<string>();
         foreach ((string Header, string Source) script in scripts)
         {
-            Diagnostic problem = Problems(script).First(d => string.CompareOrdinal(d.Code, "ERA1124") >= 0 && string.CompareOrdinal(d.Code, "ERA1130") <= 0);
+            Diagnostic problem = Problems(script).First(d => string.CompareOrdinal(d.Code, "ERA1124") >= 0 && string.CompareOrdinal(d.Code, "ERA1131") <= 0);
             seen.Add(problem.Code);
             foreach (string locale in new[] { "en", "ja", "zh-CN" })
             {
@@ -185,7 +199,7 @@ public sealed class HostileSourceTests
             Assert.NotEqual(problem.FormatMessage(localizer, "en"), problem.FormatMessage(localizer, "zh-CN"));
         }
 
-        Assert.Equal(["ERA1124", "ERA1125", "ERA1126", "ERA1127", "ERA1128", "ERA1129", "ERA1130"], seen.Order());
+        Assert.Equal(["ERA1124", "ERA1125", "ERA1126", "ERA1127", "ERA1128", "ERA1129", "ERA1130", "ERA1131"], seen.Order());
     }
 
     [Theory]

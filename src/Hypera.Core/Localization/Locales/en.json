@@ -70,6 +70,7 @@
   "diag.ERA1128": "This statement needs more than {0} registers; pass fewer arguments.",
   "diag.ERA1129": "'SELECTCASE' blocks are nested more than {0} deep.",
   "diag.ERA1130": "Loop or NOSKIP blocks are nested more than {0} deep.",
+  "diag.ERA1131": "The text of the macro '{0}' is too long: a published game holds {1} characters for one macro and {2} for all together.",
   "diag.ERA1119": "Invalid integer literal '{0}'.",
   "diag.ERA1120": "Invalid exponent in numeric literal '{0}'.",
   "diag.ERA1121": "Integer literal '{0}' overflows 64-bit signed integer.",
