@@ -60,6 +60,7 @@ public sealed class FontRegistry : IDisposable
     private readonly Dictionary<CharFallbackKey, SKTypeface?> _fallbackTypefaces = [];
     private readonly Dictionary<StyleCacheKey, SKTypeface> _fallbackOwnedByStyle = [];
     private readonly List<SKTypeface> _ownedTypefaces = [];
+    private readonly List<SharedFontData> _fontData = [];
     private bool _disposed;
 
     public int CustomFontCount => _customFamilies.Count;
@@ -97,12 +98,13 @@ public sealed class FontRegistry : IDisposable
             }
 
             string stem = Path.GetFileNameWithoutExtension(path);
+            SharedFontData shared = SharedFontData.Acquire(bytes);
+            _fontData.Add(shared);
             if (ext.Equals(".ttc", StringComparison.OrdinalIgnoreCase))
             {
                 for (int index = 0; ; index++)
                 {
-                    using SKData data = SKData.CreateCopy(bytes);
-                    SKTypeface? typeface = SKTypeface.FromData(data, index);
+                    SKTypeface? typeface = SKTypeface.FromData(shared.Data, index);
                     if (typeface is null)
                     {
                         break;
@@ -115,8 +117,7 @@ public sealed class FontRegistry : IDisposable
             }
             else
             {
-                using SKData data = SKData.CreateCopy(bytes);
-                SKTypeface? typeface = SKTypeface.FromData(data);
+                SKTypeface? typeface = SKTypeface.FromData(shared.Data);
                 if (typeface is not null)
                 {
                     IReadOnlyList<string> ttfNames = ExtractTrueTypeFamilyNames(bytes, ttcFaceIndex: 0);
@@ -687,6 +688,12 @@ public sealed class FontRegistry : IDisposable
         }
 
         _ownedTypefaces.Clear();
+        foreach (SharedFontData data in _fontData)
+        {
+            data.Release();
+        }
+
+        _fontData.Clear();
         _customFamilies.Clear();
         _customTileFamilies.Clear();
         _systemTypefaces.Clear();
