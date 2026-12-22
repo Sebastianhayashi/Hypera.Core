@@ -185,4 +185,37 @@ public sealed class PluginUsabilityTests : IDisposable
 
         Assert.StartsWith("first", LinkerTestKit.Run(host), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void GameFunctionWithoutABody_DoesNotExistForAPlugin()
+    {
+        PluginPackage plugin = _kit.Plugin(
+            "a.b",
+            """
+            @PROBE_MAIN
+            TRYCALL SECRET
+            PRINTFORML trycall-passed {EXISTFUNCTION("SECRET")} {EXISTFUNCTION("OPEN")}
+            TRYCALLFORM SEC%"RET"%
+            TRYCCALL SECRET
+                PRINTL reached
+            CATCH
+                PRINTL caught
+            ENDCATCH
+            CALL OPEN
+            @CALL_MAIN
+            CALL SECRET
+            """,
+            ["PROBE()=PROBE_MAIN", "NEEDY()=CALL_MAIN"]);
+        var host = LinkerTestKit.Game(
+            "@MAIN\n#HPR_EXPORT\nPROBE\nPRINTFORML {EXISTFUNCTION(\"SECRET\")}\nNEEDY\n@SECRET\nPRINTL never\n@OPEN\n#HPR_EXPORT\nPRINTL open\n",
+            header: "#HPR_INSTR PROBE()\n#HPR_INSTR NEEDY()\n",
+            plugins: [plugin],
+            options: Hypera.Configuration.CompilerOptions.Default with { IgnoreUncalledFunction = true });
+
+        Assert.Equal(Hypera.Runtime.EngineStepStatus.Faulted, LinkerTestKit.Start(host));
+
+        Assert.Equal("trycall-passed 0 1\ncaught\nopen\n1\n", LinkerTestKit.Output(host.Engine).Replace("\r", ""));
+        Assert.Contains("'@SECRET'", host.Engine.FaultException!.Message, StringComparison.Ordinal);
+        Assert.Contains("#HPR_EXPORT", host.Engine.FaultException.Message, StringComparison.Ordinal);
+    }
 }

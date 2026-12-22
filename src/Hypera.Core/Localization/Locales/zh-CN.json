@@ -353,6 +353,7 @@
   "diag.runtime.extension_unbound": "没有插件承接扩展指令 '{0}'。",
   "diag.runtime.wait_in_synchronous_call": "“@{0}”在等待输入，但运行时字符串、GETMETH 和调试控制台必须立刻得到它的值。",
   "diag.runtime.body_omitted": "函数 '@{0}' 因为游戏从未调用而没有编译。要保留它，请在函数头下面加上 #HPR_EXPORT。",
+  "diag.runtime.not_opened": "游戏没有把 '@{0}' 开放给插件。需要由游戏在该函数的标题行下面加上 #HPR_EXPORT。",
   "diag.ERA1905": "@debug 表达式中出现意外标记 '{0}'。",
   "diag.opt.ERA1901": "激进死代码消除 (AdceElideBoundsChecks) 在 {1} 个函数中省略了 {0} 处潜在边界检查。",
   "diag.opt.ERA1902": "由于检测到 {0} 处无约束的动态变量反射点（首个位于 '@{1}'），已保守跳过 Release 死形参裁剪。如需强制启用，请设置 ForceDiscardDeadArgParams。",

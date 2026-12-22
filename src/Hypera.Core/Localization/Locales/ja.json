@@ -353,6 +353,7 @@
   "diag.runtime.extension_unbound": "拡張命令 '{0}' を処理するプラグインがありません。",
   "diag.runtime.wait_in_synchronous_call": "'@{0}' が入力を待ちましたが、実行時文字列・GETMETH・デバッグコンソールではすぐに値が必要です。",
   "diag.runtime.body_omitted": "関数 '@{0}' はゲーム内で呼ばれないためコンパイルされていません。残すには関数ヘッダーの下に #HPR_EXPORT を追加してください。",
+  "diag.runtime.not_opened": "ゲームは '@{0}' をプラグインに公開していません。ゲーム側でその関数の定義行の下に #HPR_EXPORT を追加する必要があります。",
   "diag.ERA1905": "@debug 式に予期しないトークン '{0}' があります。",
   "diag.opt.ERA1901": "積極的なデッドコード削除 (AdceElideBoundsChecks) により、{1} 個の関数で {0} 件の潜在的な境界チェックが省略されました。",
   "diag.opt.ERA1902": "制約のない動的変数リフレクション箇所が {0} 件検出されたため（最初: '@{1}'）、Release の未使用引数削減を安全のためスキップしました。上書きするには ForceDiscardDeadArgParams を有効にしてください。",

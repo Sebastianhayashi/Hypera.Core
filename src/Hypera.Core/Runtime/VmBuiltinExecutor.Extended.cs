@@ -71,7 +71,11 @@ internal static partial class VmBuiltinExecutor
 
         foreach (FunctionDescriptor fn in engine.Module.GameModule.Functions)
         {
-            Offer(fn, fn.Name);
+            // A plugin does not see the functions that the game compiled without their bodies.
+            if (asker is null || (fn.Attributes & FunctionAttributes.BodyOmitted) == 0)
+            {
+                Offer(fn, fn.Name);
+            }
         }
 
         Span<string> dst = w.HasArg(1) && w.GetTag(1) == CallArgTag.ByRef
@@ -194,7 +198,7 @@ internal static partial class VmBuiltinExecutor
                 return w.GetInt(1);
             }
 
-            throw new KeyNotFoundException($"GETMETH: function '@{fnName}' is not defined.");
+            throw engine.NotOpened(activeFrame.Owner, fnName) ?? new KeyNotFoundException($"GETMETH: function '@{fnName}' is not defined.");
         }
 
         if (target.MethodReturnKind == VariableValueKind.Str)
@@ -222,7 +226,7 @@ internal static partial class VmBuiltinExecutor
                 return w.GetStr(1);
             }
 
-            throw new KeyNotFoundException($"GETMETHS: function '@{fnName}' is not defined.");
+            throw engine.NotOpened(activeFrame.Owner, fnName) ?? new KeyNotFoundException($"GETMETHS: function '@{fnName}' is not defined.");
         }
 
         if (target.MethodReturnKind != VariableValueKind.Str)

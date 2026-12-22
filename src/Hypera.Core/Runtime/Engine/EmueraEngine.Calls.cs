@@ -27,7 +27,21 @@ public sealed partial class EmueraEngine
     /// <summary>A plugin finds its own functions first and then the game's; the game finds only its own.</summary>
     internal bool TryFindFunction(Plugins.PluginUnit? asker, string name, out int functionId) =>
         (asker is not null && asker.Functions.TryGetValue(name, out functionId))
-        || _functionsByName.TryGetValue(name, out functionId);
+        || (_functionsByName.TryGetValue(name, out functionId) && !IsClosedTo(asker, Module.Functions[functionId]));
+
+    /// <summary>A game function that was compiled without its body does not exist for a plugin.</summary>
+    private static bool IsClosedTo(Plugins.PluginUnit? asker, FunctionDescriptor function) =>
+        asker is not null && (function.Attributes & FunctionAttributes.BodyOmitted) != 0;
+
+    /// <summary>The fault for a plugin that needs a game function which the game keeps to itself, or null.</summary>
+    internal Exception? NotOpened(Plugins.PluginUnit? asker, string name) =>
+        asker is not null && _functionsByName.TryGetValue(name, out int functionId) && IsClosedTo(asker, Module.Functions[functionId])
+            ? new KeyNotFoundException(HyperaLocalizer.Default.Format(
+                "diag.runtime.not_opened",
+                null,
+                "The game did not open '@{0}' to plugins. The game has to add #HPR_EXPORT under the header of that function.",
+                Module.Functions[functionId].Name))
+            : null;
 
     /// <summary>
     /// Runs the function that <paramref name="call"/> names to its end, for a caller that needs the value now: a
@@ -270,7 +284,8 @@ public sealed partial class EmueraEngine
     {
         if (!isTry)
         {
-            throw new KeyNotFoundException($"Target function '@{targetName}' was not found.");
+            throw NotOpened(caller.Owner, targetName)
+                ?? new KeyNotFoundException($"Target function '@{targetName}' was not found.");
         }
 
         if (caller.ActiveCatchTargetPc is int catchPc)

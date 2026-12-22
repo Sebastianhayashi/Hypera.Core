@@ -353,6 +353,7 @@
   "diag.runtime.extension_unbound": "No plugin serves the extension instruction '{0}'.",
   "diag.runtime.wait_in_synchronous_call": "'@{0}' waited for input, but a run-time string, GETMETH or the debug console needs its value at once.",
   "diag.runtime.body_omitted": "Function '@{0}' was not compiled because the game never calls it. Add #HPR_EXPORT under its header to keep it.",
+  "diag.runtime.not_opened": "The game did not open '@{0}' to plugins. The game has to add #HPR_EXPORT under the header of that function.",
   "diag.ERA1905": "Unexpected token '{0}' in @debug expression.",
   "diag.opt.ERA1901": "Aggressive dead-code elimination (AdceElideBoundsChecks) elided {0} potential bounds check(s) across {1} function(s).",
   "diag.opt.ERA1902": "Release dead-parameter pruning was conservatively skipped due to {0} unconstrained dynamic variable reflection site(s) (first in '@{1}'). Enable ForceDiscardDeadArgParams to override.",
