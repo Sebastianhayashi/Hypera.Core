@@ -146,24 +146,41 @@ public sealed class PluginMessageRulesTests : IDisposable
     [InlineData("LOCALS = 100%%")]
     [InlineData("PRINTFORML \\@ 1 ? 100%% # b \\@")]
     [InlineData("IF @\"%%\" == \"\"\nENDIF")]
-    public void ABarePercentPair_IsAnErrorWhereItIsWritten(string line)
+    public void ABarePercentPairInAPlugin_IsAnErrorWhereItIsWritten(string line)
     {
-        CompilationResult result = Compile($"@MAIN\n{line}\n");
+        using var dir = new PluginTestDirectory();
+        PluginLoadResult plugin = PluginPackage.Open(
+            PluginTestDirectory.Plugin(dir.Root, "p", PluginTestDirectory.Manifest("a.b"), $"@H\n{line}\n"));
 
-        Diagnostic error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Diagnostic error = Assert.Single(plugin.Problems, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Null(plugin.Package);
         Assert.Equal("ERA1302", error.Code);
         Assert.Equal(2, error.Span.StartLine);
         Assert.All(Texts(error), text => Assert.Contains("\\%", text, StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void AGameThatRunsPastBadLines_StillLoadsWithABarePercentPair()
+    /// <summary>
+    /// Released games can contain it on lines that never run, and those games have to open as they did. In the
+    /// condition of a block it has always been an error.
+    /// </summary>
+    [Theory]
+    [InlineData("PRINTFORML 100%%")]
+    [InlineData("LOCALS = 100%%")]
+    [InlineData("PRINTFORML \\@ 1 ? 100%% # b \\@")]
+    public void ABarePercentPairInAGame_IsAWarningAndStopsTheGameAtThatLine(string line)
     {
-        CompilationResult result = Compile(
-            "@MAIN\nPRINTFORML 100%%\n",
-            options: CompilerOptions.Default with { CompatiErrorLine = true });
+        Diagnostic warning = Assert.Single(Compile($"@MAIN\n{line}\n").Diagnostics, d => d.Code == "ERA1302");
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(2, warning.Span.StartLine);
+        Assert.All(Texts(warning), text => Assert.Contains("\\%", text, StringComparison.Ordinal));
 
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        using HyperaGameHost never = LinkerTestKit.Game($"@MAIN\nPRINTL before\nRETURN\n{line}\n");
+        Assert.Equal("before\n", LinkerTestKit.Run(never));
+
+        using HyperaGameHost reached = LinkerTestKit.Game($"@MAIN\nPRINTL before\n{line}\nPRINTL after\n");
+        Assert.Equal(EngineStepStatus.Faulted, LinkerTestKit.Start(reached));
+        Assert.Equal("before\n", LinkerTestKit.Output(reached.Engine));
+        Assert.Contains("\\%", reached.Engine.DescribeFault(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -318,7 +335,7 @@ public sealed class PluginMessageRulesTests : IDisposable
 
     private static string LoadError(string language)
     {
-        var vfs = new CompilerMemoryVfs().AddFile("ERB/MAIN.ERB", "@MAIN\nPRINTFORML 100%%\n");
+        var vfs = new CompilerMemoryVfs().AddFile("ERB/MAIN.ERB", "@MAIN\nIF 1\n");
         return Assert.Throws<EmueraCompileException>(
             () => HyperaGameHost.LoadFromVfs(vfs, options: new HyperaGameLoadOptions { Language = language })).Message;
     }

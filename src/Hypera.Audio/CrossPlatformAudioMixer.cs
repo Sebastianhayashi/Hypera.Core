@@ -47,6 +47,13 @@ public sealed class CrossPlatformAudioMixer : IAudioBackend, IAudioDeviceSink
         set => _engine.SoundEffectMasterVolume = value;
     }
 
+    /// <inheritdoc cref="MixingAudioEngine.HasOutputDevice"/>
+    public bool HasOutputDevice
+    {
+        get => _engine.HasOutputDevice;
+        set => _engine.HasOutputDevice = value;
+    }
+
     public bool ExistSound(string? virtualPathOrName)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
