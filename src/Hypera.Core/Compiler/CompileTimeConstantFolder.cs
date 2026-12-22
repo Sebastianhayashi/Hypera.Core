@@ -1,4 +1,5 @@
 using System.Text;
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Hypera.Bytecode;
 using Hypera.Configuration;
@@ -37,6 +38,7 @@ public sealed partial class CompileTimeConstantFolder
     private const int MaxFoldDepth = 64;
     private const int MaxStrFormDepth = 8;
     private const string TextTooLong = "string constant exceeds maximum allowed length";
+    private const string RegexTooSlow = "the regular expressions of this compilation take too long";
 
     private static readonly IReadOnlyDictionary<ConfigCode, object> DefaultConfigValues =
         ConfigLoader.CreateDefaultConfigValues();
@@ -302,6 +304,15 @@ public sealed partial class CompileTimeConstantFolder
         int depth,
         int strFormDepth)
     {
+        // These run a pattern that the source gives, and one pattern can take for ever.
+        bool matches = call.Method.Kind is BuiltinMethodKind.REGEXPMATCH or BuiltinMethodKind.REPLACE
+            or BuiltinMethodKind.STRCOUNT or BuiltinMethodKind.FINDELEMENT or BuiltinMethodKind.FINDLASTELEMENT;
+        if (matches && _symbols.RegexTimeSpent > CompileLimits.MaxRegexTime)
+        {
+            return ConstantFoldResult.Fail(call.Span, RegexTooSlow);
+        }
+
+        long started = matches ? Stopwatch.GetTimestamp() : 0;
         ConstantFoldResult result;
         try
         {
@@ -309,7 +320,12 @@ public sealed partial class CompileTimeConstantFolder
         }
         catch (RegexMatchTimeoutException)
         {
-            return GiveUpRegex(call.Span);
+            result = ConstantFoldResult.Fail(call.Span, RegexTooSlow);
+        }
+
+        if (matches)
+        {
+            _symbols.RegexTimeSpent += Stopwatch.GetElapsedTime(started);
         }
 
         return result.FoldedExpr is StrLiteralExpr text && !_symbols.MayFold(text.Value.Length)
@@ -372,13 +388,6 @@ public sealed partial class CompileTimeConstantFolder
 
     private RegexCache GetRegexCache() =>
         _regexCache ??= new RegexCache(matchTimeout: TimeSpan.FromMilliseconds(500));
-
-    /// <summary>One pattern that does not finish: the ones after it get almost no time.</summary>
-    private ConstantFoldResult GiveUpRegex(SourceSpan span)
-    {
-        _regexCache = new RegexCache(matchTimeout: TimeSpan.FromMilliseconds(1));
-        return ConstantFoldResult.Fail(span, "a regular expression took too long");
-    }
 
     private static ConfigLoadResult CreateDefaultConfigResult(CompilerOptions options) =>
         new(

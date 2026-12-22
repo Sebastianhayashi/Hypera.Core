@@ -40,6 +40,57 @@ public sealed class HostileSourceTests
     }
 
     [Theory]
+    [InlineData("parenLeft")]
+    [InlineData("parenRight")]
+    [InlineData("subscriptCall")]
+    [InlineData("ternaryParen")]
+    [InlineData("condition")]
+    [InlineData("mixed")]
+    [InlineData("width")]
+    [InlineData("textCall")]
+    [InlineData("caseParen")]
+    [InlineData("argument")]
+    public void Nesting_OfSeveralConstructsTogether_IsAnErrorWhenDeep(string construct)
+    {
+        OnSmallStack(() =>
+        {
+            int deepest = 1;
+            while (Problems(Constructs[construct](deepest + 1)).Count == 0)
+            {
+                deepest++;
+            }
+
+            Assert.True(deepest >= 12, $"{construct}: {deepest}");
+            Assert.Contains(Problems(Constructs[construct](deepest + 1))[0].Code, new[] { "ERA1125", "ERA1126" });
+            Assert.Contains(Problems(Constructs[construct](20_000))[0].Code, new[] { "ERA1124", "ERA1125", "ERA1126" });
+        });
+    }
+
+    [Fact]
+    public void ConstantPatternThatBacktracksForEver_DoesNotStopTheCompiler()
+    {
+        string subject = new string('a', 60) + "!";
+        string header = string.Concat(Enumerable.Range(0, 200)
+            .Select(i => $"#DIMS CONST K{i} = REPLACE(\"{subject}\", \"^(a|aa)+$\", \"x\")\n"));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        List<Diagnostic> problems = Problems((header, "@SYSTEM_TITLE\nQUIT\n"));
+
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 30);
+        Assert.Contains(problems, d => d.Message.Contains("take too long", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RefBeforeTheFirstFunctionOfAPlugin_IsAnError()
+    {
+        var vfs = new CompilerMemoryVfs().AddFile("ERB/MAIN.ERB", "#DIMS REF P3, ,\n@F\nP3:3 += 58\n");
+
+        CompilationResult result = CompilerTestHarness.Compile(vfs, throwOnError: false);
+
+        Assert.Equal("ERA1509", result.Diagnostics[0].Code);
+    }
+
+    [Theory]
     [InlineData("if")]
     [InlineData("preprocessorIf")]
     [InlineData("html")]
@@ -142,6 +193,16 @@ public sealed class HostileSourceTests
     private static readonly Dictionary<string, Func<int, (string Header, string Source)>> Constructs = new()
     {
         ["paren"] = n => Title("R = " + Wrap("(", "A", ")", n)),
+        ["parenLeft"] = n => Title("R = " + Wrap("(", "A", " * 2 + A)", n)),
+        ["parenRight"] = n => Title("R = " + Wrap("A + (", "A", ")", n)),
+        ["subscriptCall"] = n => Title("R = " + Wrap("A:ABS(", "0", ")", n)),
+        ["ternaryParen"] = n => Title("R = " + Wrap("(A ? ", "1", " # 0)", n)),
+        ["condition"] = n => Title("R = " + Wrap("TOINT(\\@ ", "A", " ? 1 # 0 \\@)", n)),
+        ["mixed"] = n => Title("R = " + Wrap("A || A && A | A ^ A & A == A < A << A + A * ABS(!(", "A", "))", n)),
+        ["width"] = n => Title("PRINTFORML " + Wrap("{ABS(TOINT(@\"", "1", "\")),3}", n)),
+        ["textCall"] = n => Title("SS '= " + Wrap("TOSTR(TOINT(", "SS", "))", n)),
+        ["caseParen"] = n => Title("SELECTCASE A\nCASE " + Wrap("(", "1", ")", n) + "\nENDSELECT"),
+        ["argument"] = n => Title("CALL F, " + Wrap("(", "1", ")", n), rest: "@F(ARG)\n"),
         ["call"] = n => Title("R = " + Wrap("ABS(", "A", ")", n)),
         ["usercall"] = n => Title("R = " + Wrap("F(", "A", ")", n), rest: "@F(ARG)\n#FUNCTION\nRETURNF ARG\n"),
         ["subscript"] = n => Title("R = " + Wrap("A:(", "0", ")", n)),

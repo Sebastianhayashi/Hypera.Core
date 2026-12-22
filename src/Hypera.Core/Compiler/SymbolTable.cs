@@ -256,6 +256,8 @@ public sealed partial class SymbolTable
 
     private long _foldedTotal;
 
+    internal TimeSpan RegexTimeSpent { get; set; }
+
     /// <summary>
     /// Whether a constant text of this length may be built now. Small ones are bounded by the source; large ones
     /// are counted, because a few constants can multiply into any size.

@@ -24,6 +24,9 @@ public static class CompileLimits
     /// <summary>A longer constant text is not folded and is built when the script runs.</summary>
     public const int MaxFoldedStringLength = 1 << 20;
 
+    /// <summary>Time that one compilation spends on constant regular expressions before it stops folding them.</summary>
+    public static readonly TimeSpan MaxRegexTime = TimeSpan.FromSeconds(2);
+
     /// <summary>Folded texts above a kilobyte that one compilation may hold, in characters.</summary>
     public const int MaxFoldedTotal = 32 << 20;
 
@@ -36,7 +39,7 @@ public static class CompileLimits
     internal const int ChainHeight = 64;
 
     /// <summary>The height of an expression tree, which is how deep the later passes recurse over it.</summary>
-    internal const int MaxTreeHeight = 600;
+    internal const int MaxTreeHeight = 220;
 }
 
 /// <summary>Thrown out of a recursive lexer or parser and reported by its outermost call.</summary>

@@ -56,6 +56,16 @@ public sealed class PluginPackageTests : IDisposable
     }
 
     [Fact]
+    public void Open_GlobalRefBeforeTheFirstFunction_IsAProblemOnThatLine()
+    {
+        PluginLoadResult result = PluginPackage.Open(Plugin(_dir.Root, "p", Manifest("a"), Script.Replace("@FADE_MAIN", "#DIMS REF P3, ,\n@FADE_MAIN") + "P3:3 += 58\n"));
+
+        Assert.Null(result.Package);
+        Diagnostic problem = Assert.Single(result.Problems, p => p.Code == "ERA1509");
+        Assert.Equal(1, problem.Span.StartLine);
+    }
+
+    [Fact]
     public void Open_ListsOnlySoManyProblems_AndSaysHowManyMore()
     {
         string script = Script + string.Concat(Enumerable.Range(0, 2000).Select(i => $"@F{i}\nX = NOSUCH{i}\n"));

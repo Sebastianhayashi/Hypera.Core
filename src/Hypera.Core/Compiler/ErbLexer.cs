@@ -104,8 +104,11 @@ public sealed partial class ErbLexer
     private int _lineTokens;
     private int _macroTokens;
 
-    /// <summary>Off for the lexer of a running game, which reads text for as long as the game runs.</summary>
-    internal bool LimitsMacroTotal { get; init; } = true;
+    /// <summary>
+    /// On while a plugin compiles. A running game reads text for as long as it runs, and a large game may use
+    /// macros more often than any total allows.
+    /// </summary>
+    internal bool LimitsMacroTotal { get; init; }
 
     private void BeginLine() => _lineTokens = 0;
 
