@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using SkiaSharp;
 
 namespace Hypera.Rendering;
@@ -289,7 +290,7 @@ public sealed class GraphicsSurface : IDisposable
         ArgumentNullException.ThrowIfNull(matrix5x5);
         if (matrix5x5.GetLength(0) < 5 || matrix5x5.GetLength(1) < 5)
         {
-            throw new ArgumentException("Color matrix must be at least 5x5.", nameof(matrix5x5));
+            throw new ArgumentException(EngineText.Of("diag.runtime.color_matrix_size"));
         }
 
         // GDI+ ColorMatrix multiplies row vector [R G B A 1] * M:
@@ -315,7 +316,7 @@ public sealed class GraphicsSurface : IDisposable
         ArgumentNullException.ThrowIfNull(matrix5x5);
         if (matrix5x5.Length < 5)
         {
-            throw new ArgumentException("Color matrix must have 5 rows.", nameof(matrix5x5));
+            throw new ArgumentException(EngineText.Of("diag.runtime.color_matrix_rows"));
         }
 
         float[] skia = new float[20];

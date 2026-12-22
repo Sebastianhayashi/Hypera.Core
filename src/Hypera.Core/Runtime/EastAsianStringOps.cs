@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -598,7 +599,7 @@ public static class EastAsianStringOps
     {
         if (codePoint <= 0 || codePoint > 0x10FFFF || (codePoint is >= 0xD800 and <= 0xDFFF))
         {
-            throw new ArgumentOutOfRangeException(nameof(codePoint), codePoint, "Invalid Unicode code point.");
+            throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.invalid_code_point"));
         }
 
         // Control chars barred by Emuera UNICODE except standard whitespace if valid
@@ -626,12 +627,12 @@ public static class EastAsianStringOps
     {
         if (max <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(max), max, "BAR maximum must be positive.");
+            throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.bar_maximum"));
         }
 
         if (length <= 0 || length >= 100)
         {
-            throw new ArgumentOutOfRangeException(nameof(length), length, "BAR length must be in 1..99.");
+            throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.bar_length"));
         }
 
         int totalLen = (int)length;
@@ -670,7 +671,7 @@ public static class EastAsianStringOps
     {
         if (radix is not (2 or 8 or 10 or 16))
         {
-            throw new ArgumentOutOfRangeException(nameof(radix), radix, "CONVERT radix must be 2, 8, 10, or 16.");
+            throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.convert_radix"));
         }
 
         return Convert.ToString(value, (int)radix);

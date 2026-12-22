@@ -332,13 +332,7 @@ public sealed partial class ExpressionParser
 
             if (constKey.IsBareSubscriptIdentifier)
             {
-                ctx.Diagnostics.ReportError(
-                    "ERA1426",
-                    $"Unknown variable or identifier '{constKey.Value}'.",
-                    sub.Span,
-                    ctx.FilePath,
-                    null,
-                    [constKey.Value]);
+                _symbols.ReportUnknownName(constKey.Value, sub.Span, ctx.FilePath, ctx.Diagnostics);
             }
             else
             {

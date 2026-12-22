@@ -237,7 +237,10 @@ public sealed class DiagnosticBag
 public sealed class EmueraCompileException : Exception
 {
     public EmueraCompileException(IReadOnlyList<Diagnostic> diagnostics)
-        : base(FormatMessage(diagnostics))
+        : base(EngineText.IsRunning
+            // A run-time string of the game failed to compile; its user reads this while playing.
+            ? LocalizedMessage(diagnostics)
+            : FormatMessage(diagnostics))
     {
         Diagnostics = diagnostics;
     }
@@ -262,6 +265,21 @@ public sealed class EmueraCompileException : Exception
                 cultureCode,
                 "Compilation failed with {0} diagnostic(s).",
                 Diagnostics.Count.ToString());
+    }
+
+    private static string LocalizedMessage(IReadOnlyList<Diagnostic> diagnostics)
+    {
+        int errors = diagnostics.Count(static d => d.Severity == DiagnosticSeverity.Error);
+        if (errors == 0)
+        {
+            return EngineText.Of("diag.compile_failed_count", diagnostics.Count);
+        }
+
+        Diagnostic first = diagnostics.First(static d => d.Severity == DiagnosticSeverity.Error);
+        return EngineText.Of(
+            "diag.compile_failed",
+            errors,
+            first.FormatFull(HyperaLocalizer.Default, EngineText.Language));
     }
 
     private static string FormatMessage(IReadOnlyList<Diagnostic> diagnostics)

@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.IO.Compression;
 using System.IO.Enumeration;
 using System.Text;
@@ -76,7 +77,7 @@ public sealed class ZipArchiveVfs : IVirtualFileSystem
         string normalized = VfsPathNormalizer.Normalize(virtualPath);
         if (!_fileIndex.TryGetValue(normalized, out ZipArchiveEntry? entry))
         {
-            throw new FileNotFoundException($"Virtual file not found in ZIP archive: '{normalized}'.", normalized);
+            throw new FileNotFoundException(EngineText.Of("diag.runtime.zip_file_missing", normalized), normalized);
         }
 
         lock (_syncLock)

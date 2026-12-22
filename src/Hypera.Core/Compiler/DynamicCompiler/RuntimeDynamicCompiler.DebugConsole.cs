@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Collections.Immutable;
 using System.Globalization;
 using Hypera.Bytecode;
@@ -91,8 +92,8 @@ public sealed partial class RuntimeDynamicCompiler
                         OperatorKind.AddAssign => cur + rhsVal,
                         OperatorKind.SubAssign => cur - rhsVal,
                         OperatorKind.MulAssign => cur * rhsVal,
-                        OperatorKind.DivAssign => rhsVal == 0.0 ? throw new DivideByZeroException("Real division by zero.") : cur / rhsVal,
-                        OperatorKind.ModAssign => rhsVal == 0.0 ? throw new DivideByZeroException("Real modulo by zero.") : cur % rhsVal,
+                        OperatorKind.DivAssign => rhsVal == 0.0 ? throw new DivideByZeroException(EngineText.Of("diag.runtime.real_division_by_zero")) : cur / rhsVal,
+                        OperatorKind.ModAssign => rhsVal == 0.0 ? throw new DivideByZeroException(EngineText.Of("diag.runtime.real_modulo_by_zero")) : cur % rhsVal,
                         _ => rhsVal,
                     };
                     WriteVariableInt(lhs, BitConverter.DoubleToInt64Bits(next), engine, frame);

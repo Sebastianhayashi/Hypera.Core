@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Collections.Immutable;
 using System.Globalization;
 using Hypera.Bytecode;
@@ -71,7 +72,11 @@ internal static partial class VmBuiltinExecutor
 
         foreach (FunctionDescriptor fn in engine.Module.GameModule.Functions)
         {
-            Offer(fn, fn.Name);
+            // A plugin does not see the functions that the game compiled without their bodies.
+            if (asker is null || (fn.Attributes & FunctionAttributes.BodyOmitted) == 0)
+            {
+                Offer(fn, fn.Name);
+            }
         }
 
         Span<string> dst = w.HasArg(1) && w.GetTag(1) == CallArgTag.ByRef
@@ -194,12 +199,12 @@ internal static partial class VmBuiltinExecutor
                 return w.GetInt(1);
             }
 
-            throw new KeyNotFoundException($"GETMETH: function '@{fnName}' is not defined.");
+            throw engine.NotOpened(activeFrame.Owner, fnName) ?? new KeyNotFoundException(EngineText.Of("diag.runtime.getmeth_undefined", fnName));
         }
 
         if (target.MethodReturnKind == VariableValueKind.Str)
         {
-            throw new InvalidOperationException($"GETMETH: function '@{fnName}' returns a string (#FUNCTIONS); use GETMETHS.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.getmeth_returns_string", fnName));
         }
 
         long raw = InvokeDynamicMethod(engine, activeFrame, target, w, expectsStr: false).IntValue;
@@ -222,12 +227,12 @@ internal static partial class VmBuiltinExecutor
                 return w.GetStr(1);
             }
 
-            throw new KeyNotFoundException($"GETMETHS: function '@{fnName}' is not defined.");
+            throw engine.NotOpened(activeFrame.Owner, fnName) ?? new KeyNotFoundException(EngineText.Of("diag.runtime.getmeths_undefined", fnName));
         }
 
         if (target.MethodReturnKind != VariableValueKind.Str)
         {
-            throw new InvalidOperationException($"GETMETHS: function '@{fnName}' returns an integer (#FUNCTION); use GETMETH.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.getmeths_returns_integer", fnName));
         }
 
         return InvokeDynamicMethod(engine, activeFrame, target, w, expectsStr: true).StrValue;
@@ -298,7 +303,7 @@ internal static partial class VmBuiltinExecutor
         string rawExpr = w.GetStr(0).Trim();
         if (string.IsNullOrEmpty(rawExpr))
         {
-            throw new ArgumentException("VARSETEX target variable name cannot be empty.");
+            throw new ArgumentException(EngineText.Of("diag.runtime.varsetex_no_name"));
         }
 
         string[] parts = SplitTopLevelColonsSimple(rawExpr);
@@ -339,13 +344,13 @@ internal static partial class VmBuiltinExecutor
 
             if (loc.ValueKind == VariableValueKind.Str)
             {
-                if (w.HasArg(1) && !valIsStr) throw new InvalidOperationException($"VARSETEX: cannot assign integer to string variable '{varName}'.");
+                if (w.HasArg(1) && !valIsStr) throw new InvalidOperationException(EngineText.Of("diag.runtime.varsetex_integer_to_string", varName));
                 Span<string> span = loc.GetStrSpan();
                 ApplyVarSetExSlice(span, fillStr, locDims, subscripts, fillAll, start, hasEnd ? endArg : -1);
             }
             else
             {
-                if (valIsStr) throw new InvalidOperationException($"VARSETEX: cannot assign string to integer variable '{varName}'.");
+                if (valIsStr) throw new InvalidOperationException(EngineText.Of("diag.runtime.varsetex_string_to_integer", varName));
                 Span<long> span = loc.GetIntSpan();
                 ApplyVarSetExSlice(span, fillInt, locDims, subscripts, fillAll, start, hasEnd ? endArg : -1);
             }
@@ -357,18 +362,18 @@ internal static partial class VmBuiltinExecutor
         string resolved = DefaultRuntimeDynamicEvaluator.ResolveLookupVariableName(vars, frame, varName, null);
         if (!vars.TryResolveSlot(resolved, out int slotId))
         {
-            throw new KeyNotFoundException($"VARSETEX: unknown variable '{varName}'.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.varsetex_unknown", varName));
         }
 
         VariableSlotStorage slot = vars.GetSlotOrThrow(slotId);
         if (slot.IsConst || slot.IsReadOnly)
         {
-            throw new InvalidOperationException($"VARSETEX: variable '{slot.Name}' is read-only/const.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.varsetex_read_only", slot.Name));
         }
 
         if (slot.ValueKind == VariableValueKind.Str)
         {
-            if (w.HasArg(1) && !valIsStr) throw new InvalidOperationException($"VARSETEX: cannot assign integer to string variable '{slot.Name}'.");
+            if (w.HasArg(1) && !valIsStr) throw new InvalidOperationException(EngineText.Of("diag.runtime.varsetex_integer_to_string", slot.Name));
             if (slot.IsCharaData)
             {
                 int charaIdx = subscripts.Length > 0 ? checked((int)subscripts[0]) : checked((int)vars.Target);
@@ -389,7 +394,7 @@ internal static partial class VmBuiltinExecutor
         }
         else
         {
-            if (valIsStr) throw new InvalidOperationException($"VARSETEX: cannot assign string to integer variable '{slot.Name}'.");
+            if (valIsStr) throw new InvalidOperationException(EngineText.Of("diag.runtime.varsetex_string_to_integer", slot.Name));
             if (slot.IsCharaData)
             {
                 int charaIdx = subscripts.Length > 0 ? checked((int)subscripts[0]) : checked((int)vars.Target);

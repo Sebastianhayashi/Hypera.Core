@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Collections.Immutable;
 using System.Globalization;
 using Hypera.Bytecode;
@@ -154,7 +155,7 @@ public sealed partial class RuntimeDynamicCompiler
     {
         if (um.TargetFunctionId < 0)
         {
-            throw new KeyNotFoundException($"Target function '@{um.FunctionName}' was not found.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.function_not_found", um.FunctionName));
         }
 
         return CallUserMethod(um.TargetFunctionId, um.Arguments, expectsStr: false, engine, activeFrame).IntRegisters[0];
@@ -164,7 +165,7 @@ public sealed partial class RuntimeDynamicCompiler
     {
         if (um.TargetFunctionId < 0)
         {
-            throw new KeyNotFoundException($"Target function '@{um.FunctionName}' was not found.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.function_not_found", um.FunctionName));
         }
 
         return CallUserMethod(um.TargetFunctionId, um.Arguments, expectsStr: true, engine, activeFrame).StrRegisters[0] ?? string.Empty;
@@ -287,12 +288,12 @@ public sealed partial class RuntimeDynamicCompiler
                     : engine.RequireVariablesInterface().TryResolveSlot(qualifiedName, out targetSlotId);
                 if (!resolved)
                 {
-                    throw new KeyNotFoundException($"Unknown variable '{qualifiedName}'.");
+                    throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", qualifiedName));
                 }
             }
             else
             {
-                throw new KeyNotFoundException($"Unknown variable '{va.Variable.Name}'.");
+                throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", va.Variable.Name));
             }
         }
 

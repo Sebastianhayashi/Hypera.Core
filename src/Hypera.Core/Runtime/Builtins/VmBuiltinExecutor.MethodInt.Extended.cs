@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using Hypera.Bytecode;
 using Hypera.Compiler;
 using Hypera.Rendering;
@@ -29,7 +30,7 @@ internal static partial class VmBuiltinExecutor
                 {
                     engine.RecordDiagnostic(
                         "GFX",
-                        $"GCREATEFROMFILE failed: id={w.GetInt(0)}, path='{imgPath}'",
+                        EngineText.Of("diag.runtime.gcreatefromfile_failed", w.GetInt(0), imgPath),
                         dedupeKey: $"GCREATEFROMFILE:{imgPath}");
                 }
 
@@ -380,7 +381,7 @@ internal static partial class VmBuiltinExecutor
                 long interval = w.GetInt(0);
                 if (interval < int.MinValue || interval > 32767)
                 {
-                    throw new ArgumentOutOfRangeException(nameof(interval), $"SETANIMETIMER interval {interval} is out of valid range.");
+                    throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.animetimer_range", interval));
                 }
 
                 engine.AnimeTimerIntervalMs = (int)interval;

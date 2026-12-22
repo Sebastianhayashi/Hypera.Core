@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.IO.Enumeration;
 using System.Text;
 
@@ -27,7 +28,7 @@ public class PhysicalDirectoryVfs : IVirtualFileSystem
         _rootFullPath = Path.GetFullPath(rootDirectory);
         if (!Directory.Exists(_rootFullPath))
         {
-            throw new DirectoryNotFoundException($"Virtual root directory does not exist: '{_rootFullPath}'.");
+            throw new DirectoryNotFoundException(EngineText.Of("diag.runtime.virtual_root_missing", _rootFullPath));
         }
 
         _encodingDetector = encodingDetector ?? EncodingDetector.Default;
@@ -153,7 +154,7 @@ public class PhysicalDirectoryVfs : IVirtualFileSystem
             return physicalPath;
         }
 
-        throw new FileNotFoundException($"Virtual file not found: '{normalized}'.", normalized);
+        throw new FileNotFoundException(EngineText.Of("diag.runtime.virtual_file_missing", normalized), normalized);
     }
 
     private void RebuildIndex()

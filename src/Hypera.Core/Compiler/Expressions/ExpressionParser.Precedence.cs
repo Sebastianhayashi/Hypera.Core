@@ -521,7 +521,7 @@ public sealed partial class ExpressionParser
             return new IntLiteralExpr(0, idTok.Span);
         }
 
-        ctx.Diagnostics.ReportError("ERA1426", $"Unknown variable or identifier '{name}'.", idTok.Span, ctx.FilePath, null, [name]);
+        _symbols.ReportUnknownName(name, idTok.Span, ctx.FilePath, ctx.Diagnostics);
         SourceSpan recoveryEnd = ConsumeUnknownSubscripts(idTok.Span, ref ctx);
         return new IntLiteralExpr(0, MergeSpan(idTok.Span, recoveryEnd));
     }

@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.Text;
 using Hypera.Bytecode;
@@ -122,7 +123,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         {
             if (local.ValueKind == VariableValueKind.Str)
             {
-                throw new InvalidOperationException($"Local variable '{varName}' is not a numeric variable.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.not_numeric_variable", varName));
             }
 
             int flat = local.ComputeFlatIndex(idxSpan);
@@ -146,14 +147,14 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         {
             if (defaultKind == VariableValueKind.Str)
             {
-                throw new InvalidOperationException($"Variable '{lookupName}' is not a numeric variable.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.not_numeric_variable", lookupName));
             }
 
             ValidateDefaultFunctionStaticIndices(lookupName, defaultSize, idxSpan);
             return 0L;
         }
 
-        throw new KeyNotFoundException($"Unknown integer variable '{variableExpression}'.");
+        throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", variableExpression));
     }
 
     public string GetVariableStr(EmueraEngine engine, CallFrame? activeFrame, string variableExpression)
@@ -165,7 +166,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         {
             if (local.ValueKind != VariableValueKind.Str)
             {
-                throw new InvalidOperationException($"Local variable '{varName}' is not a string variable.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.not_string_variable", varName));
             }
 
             int flat = local.ComputeFlatIndex(idxSpan);
@@ -183,14 +184,14 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         {
             if (defaultKind != VariableValueKind.Str)
             {
-                throw new InvalidOperationException($"Variable '{lookupName}' is not a string variable.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.not_string_variable", lookupName));
             }
 
             ValidateDefaultFunctionStaticIndices(lookupName, defaultSize, idxSpan);
             return string.Empty;
         }
 
-        throw new KeyNotFoundException($"Unknown string variable '{variableExpression}'.");
+        throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", variableExpression));
     }
 
     public void SetVariableInt(EmueraEngine engine, CallFrame? activeFrame, string variableExpression, long value)
@@ -202,7 +203,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         {
             if (local.ValueKind == VariableValueKind.Str)
             {
-                throw new InvalidOperationException($"Local variable '{varName}' is not a numeric variable.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.not_numeric_variable", varName));
             }
 
             int flat = local.ComputeFlatIndex(idxSpan);
@@ -216,7 +217,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         string lookupName = ResolveScopedLookupName(store, activeFrame, varName, funcScope);
         if (!store.TryResolveSlot(lookupName, out int slotId))
         {
-            throw new KeyNotFoundException($"Unknown integer variable '{variableExpression}'.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", variableExpression));
         }
 
         long stored = store.TryGetSlotValueKind(slotId, out VariableValueKind kind) && kind == VariableValueKind.Real
@@ -234,7 +235,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         {
             if (local.ValueKind == VariableValueKind.Str)
             {
-                throw new InvalidOperationException($"Local variable '{varName}' is not a numeric variable.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.not_numeric_variable", varName));
             }
 
             int flat = local.ComputeFlatIndex(idxSpan);
@@ -248,7 +249,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         string lookupName = ResolveScopedLookupName(store, activeFrame, varName, funcScope);
         if (!store.TryResolveSlot(lookupName, out int slotId))
         {
-            throw new KeyNotFoundException($"Unknown numeric variable '{variableExpression}'.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", variableExpression));
         }
 
         long stored = store.TryGetSlotValueKind(slotId, out VariableValueKind kind) && kind == VariableValueKind.Real
@@ -266,7 +267,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         {
             if (local.ValueKind != VariableValueKind.Str)
             {
-                throw new InvalidOperationException($"Local variable '{varName}' is not a string variable.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.not_string_variable", varName));
             }
 
             int flat = local.ComputeFlatIndex(idxSpan);
@@ -278,7 +279,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
         string lookupName = ResolveScopedLookupName(store, activeFrame, varName, funcScope);
         if (!store.TryResolveSlot(lookupName, out int slotId))
         {
-            throw new KeyNotFoundException($"Unknown string variable '{variableExpression}'.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", variableExpression));
         }
 
         store.SetStr(slotId, value ?? string.Empty, idxSpan);
@@ -489,23 +490,23 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
             case 1:
                 if ((ulong)indices[0] >= (ulong)defaultSize)
                 {
-                    throw new IndexOutOfRangeException($"Index {indices[0]} is out of bounds [0..{defaultSize}) for variable '{name}'.");
+                    throw new IndexOutOfRangeException(EngineText.Of("diag.runtime.index_out_of_range", indices[0], defaultSize, name));
                 }
                 return;
             case 2:
                 if ((ulong)indices[0] >= (ulong)defaultSize || (ulong)indices[1] >= 1UL)
                 {
-                    throw new IndexOutOfRangeException($"Index ({indices[0]}, {indices[1]}) is out of bounds ({defaultSize}, 1) for variable '{name}'.");
+                    throw new IndexOutOfRangeException(EngineText.Of("diag.runtime.index2_out_of_range_1d", indices[0], indices[1], defaultSize, name));
                 }
                 return;
             case 3:
                 if ((ulong)indices[0] >= (ulong)defaultSize || (ulong)indices[1] >= 1UL || (ulong)indices[2] >= 1UL)
                 {
-                    throw new IndexOutOfRangeException($"Index ({indices[0]}, {indices[1]}, {indices[2]}) is out of bounds ({defaultSize}, 1, 1) for variable '{name}'.");
+                    throw new IndexOutOfRangeException(EngineText.Of("diag.runtime.index3_out_of_range_1d", indices[0], indices[1], indices[2], defaultSize, name));
                 }
                 return;
             default:
-                throw new ArgumentOutOfRangeException(nameof(indices), $"Too many indices for variable '{name}'.");
+                throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.too_many_indices", name));
         }
     }
 

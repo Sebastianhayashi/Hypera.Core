@@ -125,6 +125,10 @@ public sealed class PluginPackage
 
     private static PluginLoadResult Failed(string location, Diagnostic problem) => new(location, null, null, [problem]);
 
+    /// <summary>What problems in the manifest of a folder or a <c>.hpx</c> file name.</summary>
+    internal static string ManifestPath(string location) =>
+        location.TrimEnd('/', '\\') + "/" + PluginManifest.FileName;
+
     private static Diagnostic TooLarge(string location, string file) =>
         PluginProblems.Error("HPX1105", location, "'{0}' exceeds the size or number limit for plugins.", file);
 
@@ -144,7 +148,7 @@ public sealed class PluginPackage
                 bool isManifest = current.Depth == 0 && entry.Name.Equals(PluginManifest.FileName, StringComparison.OrdinalIgnoreCase);
                 bool isScriptRoot = current.Depth == 0
                     && entry is DirectoryInfo
-                    && (entry.Name.Equals("ERB", StringComparison.OrdinalIgnoreCase) || entry.Name.Equals("ERH", StringComparison.OrdinalIgnoreCase));
+                    && entry.Name.Equals("ERB", StringComparison.OrdinalIgnoreCase);
                 bool isScript = entry is FileInfo && PluginLimits.IsScriptPath(path);
                 bool isScriptDirectory = entry is DirectoryInfo && (current.Depth > 0 ? entry.Name[0] != '.' : isScriptRoot);
                 if (!isManifest && !isScript && !isScriptDirectory)
@@ -241,7 +245,7 @@ public sealed class PluginPackage
             return Failed(location, PluginProblems.Error("HPX1101", location, "plugin.json is missing."));
         }
 
-        if (!PluginManifest.TryParse(folder.Manifest, location, out PluginManifest? manifest, out ImmutableArray<Diagnostic> problems))
+        if (!PluginManifest.TryParse(folder.Manifest, ManifestPath(location), out PluginManifest? manifest, out ImmutableArray<Diagnostic> problems))
         {
             return new(location, null, null, problems);
         }
@@ -317,7 +321,7 @@ public sealed class PluginPackage
         }
 
         byte[] manifestBytes = archive.ReadAllBytes(PluginManifest.FileName);
-        if (!PluginManifest.TryParse(manifestBytes, location, out PluginManifest? manifest, out ImmutableArray<Diagnostic> problems))
+        if (!PluginManifest.TryParse(manifestBytes, ManifestPath(location), out PluginManifest? manifest, out ImmutableArray<Diagnostic> problems))
         {
             return new(location, null, null, problems);
         }

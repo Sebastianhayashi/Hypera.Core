@@ -80,6 +80,13 @@ internal static class BindingProblems
     public static Diagnostic CannotRunHere(DiagnosticSeverity severity, string name, string plugin) =>
         PluginProblems.Create("HPX2008", severity, "'{1}' offers '{0}', but it cannot be used with this game.", [name, plugin]);
 
+    public static Diagnostic AlreadyServed(DiagnosticSeverity severity, string name, string plugin, string owner) =>
+        PluginProblems.Create(
+            "HPX2010",
+            severity,
+            "'{1}' is not used for '{0}', because '{2}' comes earlier and already serves it. Move '{1}' before '{2}' or switch '{2}' off to change that.",
+            [name, plugin, owner]);
+
     public static Diagnostic Self(DiagnosticSeverity severity, string name, string plugin) =>
         PluginProblems.Create("HPX2009", severity, "'{1}' cannot run '{0}' for itself.", [name, plugin]);
 }
