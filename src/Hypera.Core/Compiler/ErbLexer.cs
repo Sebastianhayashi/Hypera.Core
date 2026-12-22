@@ -109,9 +109,9 @@ public sealed partial class ErbLexer
 
     private int _lineMacroTokens;
 
-    private void BeginLine() => _lineTokens = _lineMacroTokens = 0;
+    internal void BeginLine() => _lineTokens = _lineMacroTokens = 0;
 
-    private void CountMacroTokens(int added)
+    internal void CountMacroTokens(int added)
     {
         CountLineToken(added);
 

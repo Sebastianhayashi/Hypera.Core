@@ -477,40 +477,53 @@ public sealed partial class ErhCompiler
         PreprocessedLine line,
         DiagnosticBag diagnostics)
     {
-        var list = new List<ErbToken>(unexpanded);
-        int expansions = 0;
-        int i = 0;
-        while (i < list.Count)
+        // Tokens still to read, the next one on top, so that the time stays linear in what the macros produce.
+        var pending = new Stack<ErbToken>(unexpanded.Length);
+        for (int i = unexpanded.Length - 1; i >= 0; i--)
         {
-            ErbToken tok = list[i];
-            if (tok.Kind != ErbTokenKind.Identifier || string.IsNullOrEmpty(tok.Text))
-            {
-                i++;
-                continue;
-            }
-
-            ImmutableArray<ErbToken>? rep = _symbols.TryGetMacroTokens(tok.Text);
-            if (rep is null)
-            {
-                i++;
-                continue;
-            }
-
-            if (++expansions > ErbLexer.MaxMacroExpansions)
-            {
-                diagnostics.ReportError("ERA1118", $"Circular #DEFINE macro '{tok.Text}' exceeded expansion limit.", tok.Span, line.FilePath, line.RawLineText, [ErbLexer.MaxMacroExpansions.ToString(), tok.Text ?? string.Empty]);
-                break;
-            }
-
-            list.RemoveAt(i);
-            ImmutableArray<ErbToken> r = rep.Value;
-            for (int k = 0; k < r.Length; k++)
-            {
-                list.Insert(i + k, r[k] with { Span = tok.Span });
-            }
+            pending.Push(unexpanded[i]);
         }
 
-        return [.. list];
+        var output = new List<ErbToken>(unexpanded.Length);
+        int expansions = 0;
+        _lexer.BeginLine();
+        try
+        {
+            while (pending.TryPop(out ErbToken tok))
+            {
+                if (tok.Kind != ErbTokenKind.Identifier || string.IsNullOrEmpty(tok.Text)
+                    || _symbols.TryGetMacroTokens(tok.Text) is not { } replacement)
+                {
+                    output.Add(tok);
+                    continue;
+                }
+
+                if (++expansions > ErbLexer.MaxMacroExpansions)
+                {
+                    diagnostics.ReportError("ERA1118", $"Circular #DEFINE macro '{tok.Text}' exceeded expansion limit.", tok.Span, line.FilePath, line.RawLineText, [ErbLexer.MaxMacroExpansions.ToString(), tok.Text ?? string.Empty]);
+                    output.Add(tok);
+                    output.AddRange(pending);
+                    break;
+                }
+
+                if (replacement.Length > 1)
+                {
+                    _lexer.CountMacroTokens(replacement.Length - 1);
+                }
+
+                for (int k = replacement.Length - 1; k >= 0; k--)
+                {
+                    pending.Push(replacement[k] with { Span = tok.Span });
+                }
+            }
+        }
+        catch (LineLimitException limit)
+        {
+            ErbLexer.ReportLineLimit(limit, line.CreateSpan(0, line.Text.Length), line.FilePath, diagnostics);
+            return [];
+        }
+
+        return [.. output];
     }
 
     private static bool IsUnresolvedIdentifierError(DiagnosticBag probeDiag) =>

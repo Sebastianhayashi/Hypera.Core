@@ -149,6 +149,14 @@ public sealed class HostileSourceTests
         "@SYSTEM_TITLE\n" + Repeat("R = SUM\n", 25_000))));
 
     [Fact]
+    public void MacrosThatMultiplyInADeclaration_AreAnError()
+    {
+        string header = "#DEFINE BIG " + Repeat("SELF ", 100) + "\n#DEFINE SELF " + Repeat("+1", 20_000) + "\n#DIM CONST K = BIG\n";
+
+        Assert.Equal("ERA1124", Problems((header, "@SYSTEM_TITLE\nQUIT\n"))[0].Code);
+    }
+
+    [Fact]
     public void DoublingTextConstants_StopAtTheLimit()
     {
         var header = new StringBuilder("#DIMS CONST K0 = \"0123456789\"\n");
