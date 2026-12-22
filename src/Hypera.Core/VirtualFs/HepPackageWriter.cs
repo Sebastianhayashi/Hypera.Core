@@ -76,7 +76,8 @@ public static partial class HepPackageWriter
         ReadOnlyMemory<byte>? prebuiltBytecode = null,
         string prebuiltBytecodeVirtualPath = DefaultPrebuiltBytecodePath,
         Func<string, bool>? includeFileFilter = null,
-        bool includeDotDirectories = false)
+        bool includeDotDirectories = false,
+        IReadOnlyList<(string VirtualPath, byte[] Data)>? extraEntries = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputHepPath);
@@ -89,6 +90,12 @@ public static partial class HepPackageWriter
             prebuiltBytecodeVirtualPath,
             includeFileFilter,
             includeDotDirectories);
+        foreach ((string path, byte[] data) in extraEntries ?? [])
+        {
+            string added = VfsPathNormalizer.Normalize(path);
+            entries.RemoveAll(e => VfsPathNormalizer.Comparer.Equals(e.VirtualPath, added));
+            entries.Add((added, data));
+        }
 
         return WriteAtomicallyToFile(
             outputHepPath,
