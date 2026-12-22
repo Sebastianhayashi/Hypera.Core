@@ -530,6 +530,16 @@ public sealed class PluginObjectTests : IDisposable
     }
 
     [Fact]
+    public void APluginsCanvas_ReachesTheHostWithAnIdWithoutASign()
+    {
+        PluginPackage alice = _kit.Plugin(Alice, "@H\nGCREATE 1, 4, 4\nCBGSETG 1, 0, 0, 1\n", ["GO()=H"]);
+        using HyperaGameHost host = Game("@MAIN\nGO\n", "#HPR_INSTR GO()\n", [alice]);
+        Run(host);
+
+        Assert.True(Assert.Single(host.Engine.ConsoleBuffer.CaptureScene().CbgLayers).GraphicsId > 0);
+    }
+
+    [Fact]
     public void AStateWithoutPluginObjects_HasNoOwnerSection()
     {
         PluginPackage alice = _kit.Plugin(Alice, "@H\nPRINTL a\n", ["GO()=H"]);

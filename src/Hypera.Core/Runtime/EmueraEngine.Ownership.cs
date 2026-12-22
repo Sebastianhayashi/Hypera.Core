@@ -12,12 +12,13 @@ namespace Hypera.Runtime;
 public sealed partial class EmueraEngine
 {
     /// <summary>The id of no canvas.</summary>
-    internal const int NoCanvas = int.MinValue;
+    internal const int NoCanvas = int.MaxValue;
 
     /// <summary>Ends the key of a game object whose name reads like a plugin's object.</summary>
     private const char GameMark = '\u0001';
 
-    // Entry i has the canvas id NoCanvas + 1 + i. An entry is never removed, so that a number keeps its id when the
+    // Entry i has the canvas id NoCanvas - 1 - i: ids count down from the top, because hosts write an id into an asset
+    // key with the current culture and read it back with the invariant one, which fails for a minus sign. An entry is never removed, so that a number keeps its id when the
     // canvas is disposed and created again, by a script or by an undo.
     private readonly List<(int Owner, int Number)> _pluginCanvases = [];
     private readonly Dictionary<(int Owner, int Number), int> _pluginCanvasIds = [];
@@ -265,13 +266,13 @@ public sealed partial class EmueraEngine
 
     // The game cannot reach a plugin's canvas by guessing its id.
     private int GameCanvasId(int number) =>
-        (long)number - NoCanvas - 1 is >= 0 and long index && index < _pluginCanvases.Count ? NoCanvas : number;
+        (long)NoCanvas - 1 - number is >= 0 and long index && index < _pluginCanvases.Count ? NoCanvas : number;
 
     private int PluginCanvasId(int owner, int number)
     {
         if (!_pluginCanvasIds.TryGetValue((owner, number), out int id))
         {
-            id = NoCanvas + 1 + _pluginCanvases.Count;
+            id = NoCanvas - 1 - _pluginCanvases.Count;
             _pluginCanvases.Add((owner, number));
             _pluginCanvasIds.Add((owner, number), id);
         }
@@ -297,7 +298,7 @@ public sealed partial class EmueraEngine
         for (int i = 0; i < _pluginCanvases.Count; i++)
         {
             (int owner, int number) = _pluginCanvases[i];
-            owners.Add(new ObjectOwnerSaveState(SavedObjectKind.Canvas, string.Empty, NoCanvas + 1 + i, owner, number));
+            owners.Add(new ObjectOwnerSaveState(SavedObjectKind.Canvas, string.Empty, NoCanvas - 1 - i, owner, number));
         }
 
         void Add(SavedObjectKind kind, string key)
