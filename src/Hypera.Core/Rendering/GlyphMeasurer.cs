@@ -272,6 +272,22 @@ public sealed partial class GlyphMeasurer : IDisposable
         PixelSamplingMode samplingMode = PixelSamplingMode.Auto,
         SKColor outlineColor = default,
         float outlineWidth = 0f)
+        => DrawText(canvas, text, x, topY, fontSize, fontFamily, style, color, samplingMode, outlineColor, outlineWidth, fill: true);
+
+    /// <summary>With <paramref name="fill"/> false only the outline is painted, without letters or decorations.</summary>
+    internal float DrawText(
+        SKCanvas canvas,
+        string text,
+        float x,
+        float topY,
+        float fontSize,
+        string? fontFamily,
+        FontStyleFlags style,
+        SKColor color,
+        PixelSamplingMode samplingMode,
+        SKColor outlineColor,
+        float outlineWidth,
+        bool fill)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(canvas);
@@ -320,6 +336,11 @@ public sealed partial class GlyphMeasurer : IDisposable
                     _reusableStrokePaint.StrokeJoin = SKStrokeJoin.Round;
                     _reusableStrokePaint.IsAntialias = !entry.IsCrispTileMode;
                     DrawSegments(canvas, segments, startX, baselineY, _reusableStrokePaint);
+                }
+
+                if (!fill)
+                {
+                    return plan.TotalAdvance;
                 }
 
                 DrawSegments(canvas, segments, startX, baselineY, _reusableFillPaint);
