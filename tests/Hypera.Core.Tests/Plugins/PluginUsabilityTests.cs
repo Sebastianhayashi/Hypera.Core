@@ -92,4 +92,35 @@ public sealed class PluginUsabilityTests : IDisposable
         Assert.Contains(ja, Text(error, "ja"), StringComparison.Ordinal);
         Assert.Contains(zh, Text(error, "zh-CN"), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("INT v...", "INT... v")]
+    [InlineData("STR ...text", "STR... text")]
+    [InlineData("int v ...", "INT... v")]
+    public void DotsAfterTheName_SuggestTheRightWriting(string written, string meant)
+    {
+        PluginLoadResult manifest = Open(Script, Manifest("a.b", instructions: $$"""{"name":"FADE","params":["{{written}}"],"handler":"FADE_MAIN"}"""));
+        PluginLoadResult header = Open(Script, header: $"#HPR_INSTR OTHER({written})\n");
+
+        foreach (Diagnostic error in new[] { Assert.Single(manifest.Problems, p => p.Code == "HPX1014"), Assert.Single(header.Problems, p => p.Code == "ERA1913") })
+        {
+            Assert.Contains(meant, error.Message, StringComparison.Ordinal);
+            Assert.All(Languages, language => Assert.Contains(meant, Text(error, language), StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void NoParameterReason_ShowsTheNameItHasInTheCode()
+    {
+        foreach (string written in (string[])["", "LONG a", "INT", "INT 1a", "INT a b", "REF... a", "INT... a?", "INT... a, INT b", "FORM a, INT b", "INT a?, INT b"])
+        {
+            PluginLoadResult header = Open(Script, header: $"#HPR_INSTR OTHER({(written.Length == 0 ? "INT a," : written)})\n");
+
+            Diagnostic error = Assert.Single(header.Problems, p => p.Code == "ERA1913");
+            foreach (string text in Languages.Select(l => Text(error, l)).Append(error.Message))
+            {
+                Assert.All(Enum.GetNames<Hypera.Bytecode.ExtensionParameterError>(), name => Assert.DoesNotContain(name, text, StringComparison.Ordinal));
+            }
+        }
+    }
 }

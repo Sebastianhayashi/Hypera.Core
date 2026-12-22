@@ -276,22 +276,8 @@ public sealed record PluginManifest
 
         private void ParameterError(string field, string text, ExtensionParameterParseError error)
         {
-            string reason = error.Reason switch
-            {
-                ExtensionParameterError.MissingType => "a type is expected",
-                ExtensionParameterError.UnknownType => "unknown type; use INT, STR, FORM, REF or REFS",
-                ExtensionParameterError.MissingName => "the parameter needs a name",
-                ExtensionParameterError.InvalidName => "invalid parameter name",
-                ExtensionParameterError.UnexpectedText => "unexpected text",
-                ExtensionParameterError.VariadicKind => "only INT and STR can repeat",
-                ExtensionParameterError.VariadicOptional => "a repeating parameter cannot take '?'",
-                ExtensionParameterError.VariadicNotLast => "a repeating parameter must be last",
-                ExtensionParameterError.FormNotLast => "FORM must be last",
-                ExtensionParameterError.FormInFunction => "an expression function cannot take FORM",
-                _ => "a required parameter cannot follow an optional one",
-            };
             string at = string.Create(CultureInfo.InvariantCulture, $"{field}.params[{error.ParameterIndex}]");
-            Add(at, PluginProblems.Error("HPX1014", path, "Field '{0}': invalid parameter '{1}': {2}.", at, text, reason)
+            Add(at, PluginProblems.Error("HPX1014", path, "Field '{0}': invalid parameter '{1}': {2}.", at, text, error.Describe(), error.Suggestion ?? string.Empty)
                 with { MessageKey = $"diag.HPX1014.{error.Reason}" });
         }
 
