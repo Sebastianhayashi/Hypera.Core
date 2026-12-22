@@ -20,6 +20,24 @@ namespace Hypera.Persistence;
 /// allocation caps, zero-copy prefix peeking, CRC-verified sequential stream I/O, optional bounded parallel pure-CPU
 /// section decoding, and optional <see cref="BytecodeVerifier"/> validation.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Published games carry no source, so every later engine must run every v5 file with the same result. A file does
+/// not hold everything: names that run-time strings are read with, start values, configuration and file format
+/// defaults come from the engine. <c>FrozenDefaultsTests</c> in the test project lists them. Two rules keep them
+/// in order:
+/// </para>
+/// <list type="number">
+/// <item>A file without an engine stamp gets the behaviour of Hypera 6.0 for everything that it does not hold
+/// itself. A name in the file (variable, function, macro) always wins over a name of the engine.</item>
+/// <item>The first engine that changes one of these things writes a stamp into a new optional section, and keeps
+/// the old behaviour for files without it.</item>
+/// </list>
+/// <para>
+/// Additions need a feature name (<see cref="BytecodeFeatures"/>) or a new section. Reserved values and reserved
+/// bits are refused, so that a later engine can give them a meaning.
+/// </para>
+/// </remarks>
 public static partial class BytecodeSerializer
 {
     private const int MinCompactInstructionBytes = 2;  // u8 denseOp + u8 mask
