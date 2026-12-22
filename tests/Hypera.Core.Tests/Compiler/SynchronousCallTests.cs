@@ -69,6 +69,20 @@ public sealed class SynchronousCallTests : IDisposable
         Assert.Null(host.Engine.PendingInputRequest);
     }
 
+    /// <summary>The compiler refuses these in a <c>#FUNCTION</c>, so no dialog can open over a script that cannot wait.</summary>
+    [Theory]
+    [InlineData("SAVEGAME")]
+    [InlineData("LOADGAME")]
+    public void ASaveOrLoadScreen_DoesNotOpenInARunTimeString(string instruction)
+    {
+        using HyperaGameHost host = Game(instruction, "@MAIN\nPRINTFORML %STRFORM(\"{XF(1)}\")%\nPRINTL after\n");
+
+        Assert.Equal(EngineStepStatus.Faulted, LinkerTestKit.Start(host));
+
+        Assert.Null(host.Engine.PendingInputRequest);
+        Assert.DoesNotContain("after", LinkerTestKit.Output(host.Engine), StringComparison.Ordinal);
+    }
+
     private const string Turn = """
         @MAIN
         SAVEDATA 5, "x"
