@@ -152,7 +152,7 @@ public static class EngineVariableInspector
         string? functionName = null,
         bool captureUndoCheckpoint = true)
     {
-        using var language = EngineText.Use(engine?.Language);
+        using var language = EngineText.Use(engine?.Language, engine?.Module);
         ArgumentNullException.ThrowIfNull(engine);
         if (string.IsNullOrWhiteSpace(variableName))
         {

@@ -213,7 +213,7 @@ public sealed partial class ErbProjectCompiler
         {
             bool canTrap = _options.CompatiErrorLine
                 || (allowReduceArgDefer && _options.ReduceArgumentOnLoad == ReduceArgumentOnLoadFlag.NO && !_symbols.External.IsPluginUnit);
-            if (!canTrap || _diagnostics.ErrorCount <= prevErrCount)
+            if (!canTrap || _diagnostics.ErrorCount <= prevErrCount || IsNeverPutOff(prevDiagCount))
             {
                 return false;
             }
@@ -224,6 +224,10 @@ public sealed partial class ErbProjectCompiler
                 [new StrLiteralExpr(firstErr, span)]);
             return true;
         }
+
+        private bool IsNeverPutOff(int prevDiagCount) =>
+            !_options.CompatiErrorLine
+            && _diagnostics.AnyFrom(prevDiagCount, static d => d.MessageKey is StrFormParser.PercentSignKey or ExpressionParser.TooManyArgumentsKey);
 
         private static bool IsForceSetArgOrStructuralInstruction(BuiltinInstructionSpec spec) =>
             (spec.Traits & InstructionTraitFlags.ForceSetArg) != 0
@@ -270,7 +274,7 @@ public sealed partial class ErbProjectCompiler
             bool deferNonForce = _options.ReduceArgumentOnLoad == ReduceArgumentOnLoadFlag.NO && !_symbols.External.IsPluginUnit;
             if (!trapAny && !deferNonForce)
             {
-                CompileStatementCore(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out _);
+                CompileStatementWithinLimits(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out _);
                 return;
             }
 
@@ -285,9 +289,9 @@ public sealed partial class ErbProjectCompiler
             int catchDepth = _catchStack.Count;
             int noSkipDepth = _noSkipSavedRegStack.Count;
 
-            CompileStatementCore(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out bool isDeferrableStatement);
+            CompileStatementWithinLimits(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out bool isDeferrableStatement);
 
-            if (_diagnostics.ErrorCount > prevErrCount && (trapAny || isDeferrableStatement))
+            if (_diagnostics.ErrorCount > prevErrCount && (trapAny || (isDeferrableStatement && !IsNeverPutOff(prevDiagCount))))
             {
                 string firstErr = _diagnostics.DowngradeErrorsFrom(prevDiagCount) ?? "Compile error line.";
                 bool stacksUnchanged = _ifStack.Count == ifDepth
@@ -306,6 +310,34 @@ public sealed partial class ErbProjectCompiler
                 _emitter.EmitBuiltinInstruction(
                     BuiltinInstructionKind.THROW,
                     [new StrLiteralExpr(firstErr, lineSpan)]);
+            }
+        }
+
+        private void CompileStatementWithinLimits(
+            ref int index,
+            PreprocessedLine line,
+            ReadOnlySpan<char> trimmed,
+            int leadSkip,
+            int col1Based,
+            SourceSpan lineSpan,
+            out bool isDeferrableStatement)
+        {
+            isDeferrableStatement = false;
+            int start = index;
+            try
+            {
+                CompileStatementCore(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out isDeferrableStatement);
+            }
+            catch (TooManyRegistersException)
+            {
+                _diagnostics.ReportError(
+                    "ERA1128",
+                    $"This statement needs more than {ushort.MaxValue} registers; pass fewer arguments.",
+                    lineSpan,
+                    line.FilePath,
+                    line.RawLineText,
+                    [ushort.MaxValue.ToString()]);
+                index = Math.Max(index, start + 1);
             }
         }
 

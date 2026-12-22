@@ -399,7 +399,7 @@ public sealed partial class EmueraEngine : IDisposable
     /// </summary>
     public void StartSystemFlow(SystemPhaseKind initialPhase = SystemPhaseKind.Title)
     {
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         ObjectDisposedException.ThrowIf(_disposed, this);
         SystemFlow.BeginPhase(initialPhase, isForceBegin: true);
         Status = EngineStepStatus.Running;
@@ -408,7 +408,7 @@ public sealed partial class EmueraEngine : IDisposable
     public void PushEntryFrame(FunctionDescriptor entryFunction)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         ArgumentNullException.ThrowIfNull(entryFunction);
 
         FunctionRuntimePlan plan = GetOrCreateFunctionPlan(entryFunction);
@@ -419,7 +419,7 @@ public sealed partial class EmueraEngine : IDisposable
     public EngineStepStatus Step(int maxInstructions = 0)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         if (Status is EngineStepStatus.WaitingInput or EngineStepStatus.Completed or EngineStepStatus.Faulted)
         {
             return Status;
@@ -511,7 +511,7 @@ public sealed partial class EmueraEngine : IDisposable
     public void SubmitInput(InputResponse response)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         ArgumentNullException.ThrowIfNull(response);
 
         if (Status != EngineStepStatus.WaitingInput || PendingInputRequest is null)
@@ -654,7 +654,7 @@ public sealed partial class EmueraEngine : IDisposable
             return fault.Message;
         }
 
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         IReadOnlyList<SourceLocation> trace = GetSourceStackTrace();
         return trace.Count > 0
             ? EngineText.Of("diag.runtime.fault_at", fault.Message, trace[0].DisplayName, trace[0].LineNo)

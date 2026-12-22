@@ -635,9 +635,26 @@ public sealed partial class RuntimeDynamicCompiler
                 return IsFunctionIndependentExpr(binary.Left) && IsFunctionIndependentExpr(binary.Right);
 
             case TernaryExpr ternary:
-                return IsFunctionIndependentExpr(ternary.Condition)
-                    && IsFunctionIndependentExpr(ternary.TrueExpr)
-                    && IsFunctionIndependentExpr(ternary.FalseExpr);
+                for (ExprNode rest = ternary; ; )
+                {
+                    if (rest is not TernaryExpr arm)
+                    {
+                        return IsFunctionIndependentExpr(rest);
+                    }
+
+                    if (!IsFunctionIndependentExpr(arm.Condition) || !IsFunctionIndependentExpr(arm.TrueExpr))
+                    {
+                        return false;
+                    }
+
+                    rest = arm.FalseExpr;
+                }
+
+            case ChainExpr chain:
+                return IsFunctionIndependentExpr(chain.First) && chain.Steps.TrueForAll(IsFunctionIndependentExpr);
+
+            case ChainValueExpr:
+                return true;
 
             case KeywordSubscriptExpr kw:
                 return IsFunctionIndependentExpr(kw.KeyStringExpr);
@@ -781,6 +798,13 @@ public sealed partial class RuntimeDynamicCompiler
         {
             string tok = stream.Current.Text ?? stream.Current.Kind.ToString();
             diagnostics.ReportError("ERA1903", $"Unexpected token '{tok}' in variable designator '{variableExpression}'.", stream.Current.Span, "<dynamic-var>", null, [tok, variableExpression]);
+        }
+
+        if (diagnostics.ToImmutableArray().FirstOrDefault(static d => d.Code == "ERA1426") is { Arguments: [string unknown, ..] })
+        {
+            throw new KeyNotFoundException(EngineText.Of(
+                activeFrame?.Owner is null ? "diag.runtime.no_variable" : "diag.runtime.no_variable.plugin",
+                unknown));
         }
 
         diagnostics.ThrowIfErrors();

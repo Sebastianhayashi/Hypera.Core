@@ -346,14 +346,33 @@ public sealed record PluginManifest
             }
 
             string value = element.GetString()!;
-            if (value.Length == 0 || value.Length > maxLength || value.Any(char.IsControl))
+            if (value.Length == 0 || value.Length > maxLength || HasHiddenCharacter(value))
             {
-                Error("HPX1008", "Field '{0}' must have 1 to {1} characters and no control characters.", field, maxLength.ToString(CultureInfo.InvariantCulture));
+                Error("HPX1008", "Field '{0}' must have 1 to {1} characters and no control or invisible formatting characters.", field, maxLength.ToString(CultureInfo.InvariantCulture));
                 return null;
             }
 
             return value;
         }
+
+        /// <summary>
+        /// Control, bidirectional and other invisible characters, which could make a shown name read as another one.
+        /// </summary>
+        private static bool HasHiddenCharacter(string value)
+        {
+            foreach (Rune rune in value.EnumerateRunes())
+            {
+                if (IsHidden(rune))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsHidden(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control
+            or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
         /// <summary>
         /// A text that hosts show beside other text, trimmed; null when there is none. It may hold nothing that
@@ -374,15 +393,9 @@ public sealed record PluginManifest
 
             string value = element.GetString()!;
             string trimmed = value.Trim();
-            if (value.Length == 0)
+            if (value.Length == 0 || trimmed.EnumerateRunes().Count() > MaxLabelLength || !CanBeShown(value))
             {
-                Error("HPX1008", "Field '{0}' must have 1 to {1} characters and no control characters.", field, MaxLabelLength.ToString(CultureInfo.InvariantCulture));
-                return null;
-            }
-
-            if (!CanBeShown(value) || trimmed.EnumerateRunes().Count() > MaxLabelLength)
-            {
-                Error("HPX1017", "Field '{0}' must have at most {1} characters and no control characters, direction marks or invisible characters.", field, MaxLabelLength.ToString(CultureInfo.InvariantCulture));
+                Error("HPX1008", "Field '{0}' must have 1 to {1} characters and no control or invisible formatting characters.", field, MaxLabelLength.ToString(CultureInfo.InvariantCulture));
                 return null;
             }
 
@@ -406,9 +419,8 @@ public sealed record PluginManifest
                     continue;
                 }
 
-                if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
-                        or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
-                        or UnicodeCategory.OtherNotAssigned
+                if (IsHidden(rune)
+                    || Rune.GetUnicodeCategory(rune) == UnicodeCategory.OtherNotAssigned
                     // Characters of other categories that show nothing.
                     || rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or (>= 0x180B and <= 0x180F)
                         or 0x2800 or 0x3164 or 0xFFA0 or (>= 0xE0000 and <= 0xE0FFF))

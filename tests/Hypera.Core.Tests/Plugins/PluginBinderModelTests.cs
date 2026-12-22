@@ -284,23 +284,46 @@ public sealed class PluginBinderModelTests
     [Fact]
     public void FiveThousandImportsAgainstTwoHundredPluginsBindQuickly()
     {
-        var random = new Random(1);
-        ImmutableArray<ExtensionImport> game = [.. Enumerable.Range(0, 5000).Select(i => new ExtensionImport(Signature("N" + i), i % 2 == 0))];
-        BindingCandidate[] plugins = [.. Enumerable.Range(0, 200).Select(p => new BindingCandidate(
-            "p" + p,
-            [.. Enumerable.Range(0, 5000).OrderBy(_ => random.Next()).Take(75).Select((n, i) => Offers("N" + n, group: i < 15 ? "g" + (i / 3) : null))],
-            [.. Enumerable.Range(0, 20).Select(_ => random.Next(5000)).Distinct().Select(n => Used("N" + n))]))];
+        // A limit in milliseconds says more about the machine than about the binder, so it is compared with a
+        // problem an eighth of the size, bound eight times. Work that grows in proportion takes both about as long;
+        // work that grew with the square would take the large one eight times as long.
+        Func<BindingReport> eighth = Problem(625);
+        Func<BindingReport> whole = Problem(5000);
+        Assert.True(eighth().Instructions.Length > 625);
+        Assert.True(whole().Instructions.Length > 5000);
 
-        TimeSpan best = TimeSpan.MaxValue;
-        for (int run = 0; run < 4; run++)
+        TimeSpan bestEighths = TimeSpan.MaxValue;
+        TimeSpan bestWhole = TimeSpan.MaxValue;
+        for (int run = 0; run < 5; run++)
         {
-            var watch = Stopwatch.StartNew();
-            BindingReport report = PluginBinder.Bind(game, plugins);
-            watch.Stop();
-            Assert.True(report.Instructions.Length > 5000);
-            best = watch.Elapsed < best ? watch.Elapsed : best;
+            bestEighths = Faster(bestEighths, eighth, 8);
+            bestWhole = Faster(bestWhole, whole, 1);
         }
 
-        Assert.True(best < TimeSpan.FromSeconds(1), $"{best.TotalMilliseconds} ms");
+        Assert.True(bestWhole < bestEighths * 4, $"{bestEighths.TotalMilliseconds} ms for 8 x 625, {bestWhole.TotalMilliseconds} ms for 5000");
+
+        static TimeSpan Faster(TimeSpan best, Func<BindingReport> bind, int times)
+        {
+            var watch = Stopwatch.StartNew();
+            for (int i = 0; i < times; i++)
+            {
+                bind();
+            }
+
+            watch.Stop();
+            return watch.Elapsed < best ? watch.Elapsed : best;
+        }
+    }
+
+    /// <summary>A game with <paramref name="size"/> imports and 200 plugins, everything growing with the size.</summary>
+    private static Func<BindingReport> Problem(int size)
+    {
+        var random = new Random(1);
+        ImmutableArray<ExtensionImport> game = [.. Enumerable.Range(0, size).Select(i => new ExtensionImport(Signature("N" + i), i % 2 == 0))];
+        BindingCandidate[] plugins = [.. Enumerable.Range(0, 200).Select(p => new BindingCandidate(
+            "p" + p,
+            [.. Enumerable.Range(0, size).OrderBy(_ => random.Next()).Take(size * 75 / 5000).Select((n, i) => Offers("N" + n, group: i < size * 15 / 5000 ? "g" + (i / 3) : null))],
+            [.. Enumerable.Range(0, size * 20 / 5000).Select(_ => random.Next(size)).Distinct().Select(n => Used("N" + n))]))];
+        return () => PluginBinder.Bind(game, plugins);
     }
 }
