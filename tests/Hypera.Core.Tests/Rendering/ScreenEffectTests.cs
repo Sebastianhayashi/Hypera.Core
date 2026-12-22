@@ -383,4 +383,54 @@ public sealed class ScreenEffectTests
         Assert.True(run.Succeeded, run.Divergence?.Message);
         Assert.Contains("STATE=0", replayHost.Engine.ConsoleBuffer.GetAllPlainTextLines());
     }
+
+    [Theory]
+    [InlineData("HPR_TEXT_BGCOLOR 0x0000FF, 255", "FONTBOLD\nPRINT bold\nPRINTL  next")]
+    [InlineData("HPR_TEXT_OUTLINE 0xFF0000, 16", "PRINTL Ayg dqb\nPRINTL Ayg dqb\nPRINTL Ayg dqb")]
+    [InlineData("HPR_TEXT_OUTLINE 0xFF0000, 8", "PRINTL 漢字の表示\nPRINTL 漢字の表示")]
+    [InlineData("HPR_TEXT_OUTLINE 0xFF0000, 8", "PRINTL [1] gggg  [2] jjjj\nPRINTL [3] dddd  [4] bbbb")]
+    [InlineData("HPR_TEXT_OUTLINE 0xFF0000, 8", "PRINT gggg\nPRINT_RECT 100\nPRINTL dddd\nPRINTL bbbb")]
+    [InlineData("HPR_TEXT_OUTLINE 0xFF0000, 8", "HTML_PRINT \"<div rect='0,0,300,100'>gggg<br>dddd<br>bbbb</div>\"")]
+    [InlineData("HPR_TEXT_OUTLINE 0xFF0000, 8", "HTML_PRINT_ISLAND \"gggg<br>dddd<br>bbbb\"")]
+    public void TextEffects_NeverCoverTheLettersOfOtherText(string effect, string print)
+    {
+        string body = "SETCOLOR 0xFFFF00\n" + print + "\nINPUT";
+        using EmueraEngine plainEngine = Run(body);
+        using SKBitmap plain = Render(plainEngine);
+        using EmueraEngine engine = Run(effect + "\n" + body);
+        using SKBitmap decorated = Render(engine);
+
+        AssertKept(plain, decorated, SKColors.Yellow);
+        Assert.NotEqual(plain.Pixels, decorated.Pixels);
+    }
+
+    [Fact]
+    public void TextOutline_StaysUnderAPictureDrawnLaterAndOverAPictureDrawnEarlier()
+    {
+        const string image = "GCREATE 5, 4, 4\nGCLEAR 5, 0xFF00FF00\nSPRITECREATE \"G\", 5\n";
+
+        // The second line's picture reaches up over the first line's text.
+        string covered = image + "PRINTL gggg\nHTML_PRINT \"<img src='G' ypos='-200' height='400' width='400'>\"\nINPUT";
+        using EmueraEngine coveredPlainEngine = Run(covered);
+        using SKBitmap coveredPlain = Render(coveredPlainEngine);
+        using EmueraEngine coveredEngine = Run("HPR_TEXT_OUTLINE 0xFF0000, 8\n" + covered);
+        using SKBitmap top = Render(coveredEngine);
+        AssertKept(coveredPlain, top, SKColors.Lime);
+
+        // The first line's picture reaches down behind the second line's text.
+        string behind = image + "HTML_PRINT \"<img src='G' height='200' width='400'>\"\nPRINTL gggg\nINPUT";
+        using EmueraEngine behindPlainEngine = Run(behind);
+        using SKBitmap behindPlain = Render(behindPlainEngine);
+        using EmueraEngine behindEngine = Run("HPR_TEXT_OUTLINE 0xFF0000, 8\n" + behind);
+        using SKBitmap under = Render(behindEngine);
+        Assert.True(CountPixels(under, SKColors.Lime) < CountPixels(behindPlain, SKColors.Lime));
+    }
+
+    private static void AssertKept(SKBitmap plain, SKBitmap decorated, SKColor color)
+    {
+        SKColor[] before = plain.Pixels;
+        SKColor[] after = decorated.Pixels;
+        Assert.Contains(color, before);
+        Assert.Empty(before.Where((p, i) => p == color && after[i] != color));
+    }
 }
