@@ -96,6 +96,16 @@ public sealed class ReplayPlayer : IDisposable
             throw new InvalidOperationException(EngineText.Of("diag.runtime.replay_init_detached"));
         }
 
+        // Made first, so that the checks look at the engine that will play.
+        if (_tape.InitialSnapshotBytes.Length == 0 && cleanEngineFactory is not null)
+        {
+            RestoreOriginalEngineSettings();
+            _engine = cleanEngineFactory(_tape.Header.InitialRandomSeed, _replayingBoundary);
+            _originalBoundary = SystemNondeterministicBoundary.Default;
+            _originalEnvironment = _engine.HostEnvironment;
+            _originalMaxUndoSteps = _engine.MaxUndoSteps;
+        }
+
         string actualFingerprint = _engine.ComputeModuleFingerprint();
         if (!_options.AllowFingerprintMismatch &&
             !string.IsNullOrWhiteSpace(_tape.Header.ModuleFingerprint) &&
@@ -149,19 +159,6 @@ public sealed class ReplayPlayer : IDisposable
                     DescribeInitialSnapshotFailure(restore));
                 LastDivergence = div;
                 return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
-            }
-        }
-        else if (cleanEngineFactory is not null)
-        {
-            RestoreOriginalEngineSettings();
-            _engine = cleanEngineFactory(_tape.Header.InitialRandomSeed, _replayingBoundary);
-            _originalBoundary = SystemNondeterministicBoundary.Default;
-            _originalEnvironment = _engine.HostEnvironment;
-            _originalMaxUndoSteps = _engine.MaxUndoSteps;
-            AttachBoundaryToEngine(_engine);
-            if (_engine.IsAtCleanInitialState)
-            {
-                _engine.StartSystemFlow();
             }
         }
         else if (_engine.IsAtCleanInitialState)
@@ -385,7 +382,18 @@ public sealed class ReplayPlayer : IDisposable
         // 1. Check whether an embedded keyframe gets us closer (or is needed to move backwards).
         // A keyframe that cannot be restored (one of an older .hss format, say) is passed over: the turns
         // are replayed instead, from the start when moving backwards.
-        bool needRewind = !_initialized || clampedTarget < _currentInputIndex;
+        bool needRewind = clampedTarget < _currentInputIndex;
+        // Keyframes skip the start of the tape, so the plugins and the fingerprint are checked before any of them.
+        if (!_initialized)
+        {
+            ReplayStepResult first = Initialize(cleanEngineFactory);
+            if (first.Divergence?.Kind is ReplayDivergenceKind.FingerprintMismatch or ReplayDivergenceKind.PluginMismatch)
+            {
+                return new ReplaySeekResult(false, clampedTarget, _currentInputIndex, false, null, _engine.Status, first.Divergence);
+            }
+
+            needRewind = !first.Succeeded;
+        }
         int keyframeLimit = clampedTarget;
         while (_canSeekWithKeyframes && FindNearestKeyframeAtOrBefore(keyframeLimit) is { } keyframe &&
                (needRewind || keyframe.InputIndex > _currentInputIndex))
