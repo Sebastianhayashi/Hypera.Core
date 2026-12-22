@@ -35,6 +35,9 @@ public sealed partial class CallFrame
 
     public int FunctionId { get; }
     public string FunctionName { get; }
+
+    /// <summary>The name a script knows the function by, without the plugin it belongs to.</summary>
+    internal string ScriptFunctionName => Owner?.ShortName(FunctionName) ?? FunctionName;
     public int EntryPc { get; init; }
     public int ProgramCounter { get; set; }
     public long[] IntRegisters { get; }

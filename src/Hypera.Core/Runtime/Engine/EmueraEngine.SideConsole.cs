@@ -20,6 +20,11 @@ public sealed partial class EmueraEngine
         Compiler.RuntimeDynamicCompiler compiler = DynamicEvaluator as Compiler.RuntimeDynamicCompiler
             ?? new Compiler.RuntimeDynamicCompiler(Module);
         CallFrame? topFrame = _callStack.Count > 0 ? _callStack[^1] : null;
+        if (topFrame?.Owner is { } owner)
+        {
+            compiler = compiler.For(owner);
+        }
+
         return compiler.ExecuteSideConsole(this, topFrame, code, maxInstructions, captureUndoCheckpoint);
     }
 

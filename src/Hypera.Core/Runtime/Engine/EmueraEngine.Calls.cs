@@ -19,9 +19,14 @@ public sealed partial class EmueraEngine
     internal ICharacterStore RequireCharactersInterface() =>
         Characters ?? throw new InvalidOperationException("No ICharacterStore is attached to this EmueraEngine.");
 
-    internal bool FunctionExists(string name) =>
+    internal bool FunctionExists(string name, Plugins.PluginUnit? asker) =>
         !string.IsNullOrWhiteSpace(name) &&
-        (_functionsByName.ContainsKey(name.Trim()) || _eventGroupsByName.ContainsKey(name.Trim()));
+        (TryFindFunction(asker, name.Trim(), out _) || _eventGroupsByName.ContainsKey(name.Trim()));
+
+    /// <summary>A plugin finds its own functions first and then the game's; the game finds only its own.</summary>
+    internal bool TryFindFunction(Plugins.PluginUnit? asker, string name, out int functionId) =>
+        (asker is not null && asker.Functions.TryGetValue(name, out functionId))
+        || _functionsByName.TryGetValue(name, out functionId);
 
     internal bool IsInsideMethodFunction()
     {
@@ -165,7 +170,7 @@ public sealed partial class EmueraEngine
 
         // Fast path: check normal functions FIRST (99.9%+ of CALLFORM/TRYCALLFORM calls),
         // only touching _eventGroupsByName if not found in _functionsByName.
-        if (_functionsByName.TryGetValue(targetName, out int fnId))
+        if (TryFindFunction(caller.Owner, targetName, out int fnId))
         {
             FunctionDescriptor target = Module.Functions[fnId];
             if (target.IsMethodFunction != isMethodCall)

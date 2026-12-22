@@ -222,4 +222,90 @@ public sealed class PluginLinkerTests : IDisposable
             Assert.False(refused.Engine.ImportSaveState(saved).Succeeded);
         }
     }
+
+    [Fact]
+    public void Names_PluginSeesOwnThenGames_GameSeesOnlyItsOwn()
+    {
+        PluginPackage alice = _kit.Plugin(
+            "alice.names",
+            """
+            @H
+            #DIM LOCALVAR
+            MINE = 5
+            PRINTFORML {MINE} {GETVAR("SHARED")} {GETVAR("MINE")} {EXISTVAR("MINE") > 0} {EXISTFUNCTION("HELPER")} {EXISTFUNCTION("GAMEONLY")}
+            CALLFORM HELPER
+            CALLFORM GAMEONLY
+            PRINTFORML {GETMETH("TWICE", -1, 4)} {EXISTMETH("TWICE")} %__FUNCTION__% %GETDOINGFUNCTION()%
+            SETVAR "MINE", 8
+            SETVAR "SHARED", 9
+            LOCALS = \{MINE + TWICE(SHARED)}
+            PRINTFORMS LOCALS
+            PRINTL
+            PRINTFORML {ISDEFINED("OWNMACRO")} {ISDEFINED("GAMEMACRO")} {ENUMFUNCWITH("HELPER")} {ENUMVARWITH("MINE")}
+            @HELPER
+            PRINTL own helper
+            """,
+            ["SHOW()=H"],
+            "#DIM MINE\n#DEFINE OWNMACRO 1\n");
+        using HyperaGameHost host = Game(
+            """
+            @MAIN
+            SHARED = 3
+            SHOW
+            PRINTFORML {SHARED} {EXISTVAR("MINE")} {EXISTFUNCTION("HELPER")} {ENUMFUNCWITH("HELPER")} {ENUMVARWITH("MINE")}
+            TRYCALLFORM HELPER
+            PRINTFORML {GETVAR("MINE@alice.names")}
+            @GAMEONLY
+            PRINTL game function
+            @TWICE(ARG)
+            #FUNCTION
+            RETURNF ARG * 2
+            """,
+            "#HPR_INSTR SHOW()\n#DIM SHARED\n#DEFINE GAMEMACRO 1\n",
+            [alice]);
+
+        Exception fault = Assert.ThrowsAny<Exception>(() => Run(host));
+
+        Assert.Equal(
+            "5 3 5 1 1 1\nown helper\ngame function\n8 1 H H\n26\n1 1 1 1\n9 0 0 0 0\n",
+            Output(host.Engine));
+        Assert.Contains("MINE@alice", fault.Message);
+    }
+
+    [Fact]
+    public void Names_AGameAndAPluginMayBothHaveOne()
+    {
+        PluginPackage alice = _kit.Plugin(
+            "alice.same",
+            """
+            @H
+            VALUE = 2
+            CALL SHOWIT
+            PRINTFORML {GETVAR("VALUE")} {GETMETH("TWICE")}
+            @SHOWIT
+            PRINTFORML plugin {VALUE}
+            @TWICE
+            #FUNCTION
+            RETURNF 200
+            """,
+            ["SHOW()=H"],
+            "#DIM VALUE\n");
+        using HyperaGameHost host = Game(
+            """
+            @MAIN
+            VALUE = 1
+            SHOW
+            CALL SHOWIT
+            PRINTFORML {GETVAR("VALUE")} {GETMETH("TWICE")}
+            @SHOWIT
+            PRINTFORML game {VALUE}
+            @TWICE
+            #FUNCTION
+            RETURNF 100
+            """,
+            "#HPR_INSTR SHOW()\n#DIM VALUE\n",
+            [alice]);
+
+        Assert.Equal("plugin 2\n2 200\ngame 1\n1 100\n", Run(host));
+    }
 }

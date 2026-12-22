@@ -599,7 +599,7 @@ internal static partial class VmBuiltinExecutor
                 return engine.CheckSoundExists(w.GetStr(0)) ? 1L : 0L;
 
             case BuiltinMethodKind.EXISTFUNCTION:
-                return engine.FunctionExists(w.GetStr(0)) ? 1L : 0L;
+                return engine.FunctionExists(w.GetStr(0), frame.Owner) ? 1L : 0L;
 
             case BuiltinMethodKind.HTML_STRINGLEN:
                 return HtmlPrintEngine.GetStringLen(

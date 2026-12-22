@@ -271,6 +271,22 @@ public sealed partial class SymbolTable
         RegisterBuiltinVariables();
     }
 
+    private SymbolTable? _outer;
+
+    /// <summary>
+    /// Turns this table into the names of one plugin on top of the game's: it keeps no variable of its own
+    /// yet, and everything it does not know is looked up in <paramref name="outer"/>.
+    /// </summary>
+    internal void LayerOver(SymbolTable outer)
+    {
+        _outer = outer;
+        _globalVariables.Clear();
+        _staticVariables.Clear();
+    }
+
+    /// <summary>Makes a registered function findable under a second name as well.</summary>
+    internal void AliasFunction(string alias, string name) => _functionsByName[alias] = _functionsByName[name];
+
     public CompilerOptions Options => _options;
     public CompilerExternalContext External => _external;
     public StringComparer IdentifierComparer => _idComparer;
@@ -681,7 +697,8 @@ public sealed partial class SymbolTable
             }
         }
 
-        return _globalVariables.TryGetValue(name, out variable);
+        return _globalVariables.TryGetValue(name, out variable)
+            || (_outer?.TryResolveVariable(name, null, null, out variable) ?? false);
     }
 
     public UserFunctionSymbol? TryResolveCallableFunction(string name, bool allowEventIfCompati = false)
@@ -700,7 +717,10 @@ public sealed partial class SymbolTable
         return primary;
     }
 
-    public bool TryGetFunctionsByName(string name, out IReadOnlyList<UserFunctionSymbol> definitions)
+    public bool TryGetFunctionsByName(string name, out IReadOnlyList<UserFunctionSymbol> definitions) =>
+        TryGetOwnFunctions(name, out definitions) || (_outer?.TryGetFunctionsByName(name, out definitions) ?? false);
+
+    private bool TryGetOwnFunctions(string name, out IReadOnlyList<UserFunctionSymbol> definitions)
     {
         if (LazyFunctionHydrator is not null)
         {
@@ -732,7 +752,10 @@ public sealed partial class SymbolTable
         return false;
     }
 
-    private UserFunctionSymbol? TryGetOrHydratePrimaryFunction(string name)
+    private UserFunctionSymbol? TryGetOrHydratePrimaryFunction(string name) =>
+        TryGetOwnPrimaryFunction(name) ?? _outer?.TryGetOrHydratePrimaryFunction(name);
+
+    private UserFunctionSymbol? TryGetOwnPrimaryFunction(string name)
     {
         if (LazyFunctionHydrator is not null)
         {

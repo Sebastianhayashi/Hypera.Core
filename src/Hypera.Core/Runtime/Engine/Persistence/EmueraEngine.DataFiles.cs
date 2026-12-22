@@ -34,7 +34,7 @@ public sealed partial class EmueraEngine
                 continue;
             }
 
-            if (!vars.TryResolveExistingSlot(rawName.Trim(), out int slotId))
+            if (!vars.TryResolveExistingSlot(ScopedVariableName(rawName.Trim()), out int slotId))
             {
                 throw new KeyNotFoundException($"SAVEVAR: unknown variable '{rawName}'.");
             }
