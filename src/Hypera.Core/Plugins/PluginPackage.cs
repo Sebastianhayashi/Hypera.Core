@@ -21,6 +21,13 @@ public sealed record PluginLoadResult(
     string? Id,
     ImmutableArray<Diagnostic> Problems)
 {
+    /// <summary><see cref="PathOf"/>, followed by line and column when the problem has them.</summary>
+    public string PlaceOf(Diagnostic problem) => problem.Span.StartLine > 0
+        ? string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{PathOf(problem)}({problem.Span.StartLine},{problem.Span.StartColumn})")
+        : PathOf(problem);
+
     /// <summary>The file a problem is about, as seen from where <see cref="Location"/> is.</summary>
     public string PathOf(Diagnostic problem)
     {
