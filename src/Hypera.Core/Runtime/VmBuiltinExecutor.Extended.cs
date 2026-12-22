@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using Hypera.Bytecode;
 using Hypera.Compiler;
@@ -17,18 +18,18 @@ internal static partial class VmBuiltinExecutor
     // Reflection, Enumeration & Dynamic Method Invocation
     // -------------------------------------------------------------------------
 
-    private static long EvalIsDefined(EmueraEngine engine, string name)
+    private static long EvalIsDefined(EmueraEngine engine, Plugins.PluginUnit? asker, string name)
     {
-        if (string.IsNullOrWhiteSpace(name) || engine.Module.DefinedMacros.IsDefaultOrEmpty)
+        if (string.IsNullOrWhiteSpace(name))
         {
             return 0L;
         }
 
         string trimmed = name.Trim();
-        StringComparison cmp = engine.Module.CompilerOptions.IgnoreCase
+        StringComparison cmp = (asker?.Options ?? engine.Module.CompilerOptions).IgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
-        foreach (string macro in engine.Module.DefinedMacros)
+        foreach (string macro in VisibleMacros(engine, asker))
         {
             if (string.Equals(macro, trimmed, cmp))
             {
@@ -39,68 +40,91 @@ internal static partial class VmBuiltinExecutor
         return 0L;
     }
 
-    private static long EvalEnumFunctions(EmueraEngine engine, VariableStore vars, CallWindow w, EnumMatchAction action)
+    private static IEnumerable<string> VisibleMacros(EmueraEngine engine, Plugins.PluginUnit? asker)
     {
-        string needle = w.GetStr(0).ToUpperInvariant();
-        var matches = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (FunctionDescriptor fn in engine.Module.Functions)
-        {
-            if (fn.EventFlags != EventDirectiveFlags.None)
-            {
-                continue;
-            }
-
-            if (MatchesEnumNeedle(fn.Name, needle, action) && seen.Add(fn.Name))
-            {
-                matches.Add(fn.Name);
-            }
-        }
-
-        Span<string> dst = w.HasArg(1) && w.GetTag(1) == CallArgTag.ByRef
-            ? w.ResolveRefStrSpan(1)
-            : vars.ResultsSpan;
-        return CopyMatchesToSpan(matches, dst);
+        ImmutableArray<string> game = engine.Module.DefinedMacros.IsDefault ? [] : engine.Module.DefinedMacros;
+        ImmutableArray<string> own = asker?.Package.Module.DefinedMacros ?? [];
+        return own.IsDefaultOrEmpty ? game : own.Concat(game);
     }
 
-    private static long EvalEnumVariables(VariableStore vars, CallWindow w, EnumMatchAction action)
+    private static long EvalEnumFunctions(EmueraEngine engine, Plugins.PluginUnit? asker, VariableStore vars, CallWindow w, EnumMatchAction action)
     {
         string needle = w.GetStr(0).ToUpperInvariant();
         var matches = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (string name in vars.VariableNames)
+        void Offer(FunctionDescriptor fn, string name)
         {
-            if (name.Contains('@', StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (MatchesEnumNeedle(name, needle, action) && seen.Add(name))
+            if (fn.EventFlags == EventDirectiveFlags.None && MatchesEnumNeedle(name, needle, action) && seen.Add(name))
             {
                 matches.Add(name);
             }
         }
 
+        if (asker is not null)
+        {
+            foreach ((string name, int functionId) in asker.Functions.OrderBy(static f => f.Value))
+            {
+                Offer(engine.Module.Functions[functionId], name);
+            }
+        }
+
+        foreach (FunctionDescriptor fn in engine.Module.GameModule.Functions)
+        {
+            Offer(fn, fn.Name);
+        }
+
         Span<string> dst = w.HasArg(1) && w.GetTag(1) == CallArgTag.ByRef
             ? w.ResolveRefStrSpan(1)
             : vars.ResultsSpan;
         return CopyMatchesToSpan(matches, dst);
     }
 
-    private static long EvalEnumMacros(EmueraEngine engine, VariableStore vars, CallWindow w, EnumMatchAction action)
+    private static long EvalEnumVariables(EmueraEngine engine, Plugins.PluginUnit? asker, VariableStore vars, CallWindow w, EnumMatchAction action)
     {
         string needle = w.GetStr(0).ToUpperInvariant();
         var matches = new List<string>();
-        if (!engine.Module.DefinedMacros.IsDefaultOrEmpty)
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Offer(string name)
         {
-            foreach (string macro in engine.Module.DefinedMacros)
+            if (!name.Contains('@', StringComparison.Ordinal) && MatchesEnumNeedle(name, needle, action) && seen.Add(name))
             {
-                if (MatchesEnumNeedle(macro, needle, action))
-                {
-                    matches.Add(macro);
-                }
+                matches.Add(name);
+            }
+        }
+
+        if (asker is not null)
+        {
+            foreach (string name in asker.Variables.Keys.Order(StringComparer.OrdinalIgnoreCase))
+            {
+                Offer(name);
+            }
+        }
+
+        foreach (string name in vars.VariableNames)
+        {
+            if (engine.Module.Linked?.IsPluginName(name) != true)
+            {
+                Offer(name);
+            }
+        }
+
+        Span<string> dst = w.HasArg(1) && w.GetTag(1) == CallArgTag.ByRef
+            ? w.ResolveRefStrSpan(1)
+            : vars.ResultsSpan;
+        return CopyMatchesToSpan(matches, dst);
+    }
+
+    private static long EvalEnumMacros(EmueraEngine engine, Plugins.PluginUnit? asker, VariableStore vars, CallWindow w, EnumMatchAction action)
+    {
+        string needle = w.GetStr(0).ToUpperInvariant();
+        var matches = new List<string>();
+        foreach (string macro in VisibleMacros(engine, asker))
+        {
+            if (MatchesEnumNeedle(macro, needle, action))
+            {
+                matches.Add(macro);
             }
         }
 
@@ -163,7 +187,7 @@ internal static partial class VmBuiltinExecutor
     private static long EvalGetMethInt(EmueraEngine engine, CallFrame activeFrame, CallWindow w)
     {
         string fnName = w.GetStr(0);
-        if (!engine.TryGetMethodFunction(fnName, out FunctionDescriptor? target) || target is null)
+        if (!engine.TryGetMethodFunction(fnName, activeFrame.Owner, out FunctionDescriptor? target) || target is null)
         {
             if (w.HasArg(1))
             {
@@ -191,7 +215,7 @@ internal static partial class VmBuiltinExecutor
     private static string EvalGetMethStr(EmueraEngine engine, CallFrame activeFrame, CallWindow w)
     {
         string fnName = w.GetStr(0);
-        if (!engine.TryGetMethodFunction(fnName, out FunctionDescriptor? target) || target is null)
+        if (!engine.TryGetMethodFunction(fnName, activeFrame.Owner, out FunctionDescriptor? target) || target is null)
         {
             if (w.HasArg(1))
             {

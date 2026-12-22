@@ -49,6 +49,7 @@ public static partial class SaveStateCodec
             w.Write(fr.DiscardCallerRegisterWrite);
             w.Write(fr.RepeatEnd);
             w.Write(fr.ArgumentCount);
+            WriteNullableString(w, fr.PluginFingerprint);
 
             WriteNullableString(w, fr.ActiveStrForm);
             w.Write(fr.NestedStrForms.Length);
@@ -95,6 +96,7 @@ public static partial class SaveStateCodec
             bool discardCallerReg = r.ReadBoolean();
             long repeatEnd = r.ReadInt64();
             int argumentCount = r.ReadInt32();
+            string? pluginFingerprint = ReadNullableString(r, opts);
 
             string? activeStrForm = ReadNullableString(r, opts);
             int nestedCount = ReadBoundedCount(r, opts.MaxCollectionCount, "nested strForm count");
@@ -142,7 +144,8 @@ public static partial class SaveStateCodec
                 ActiveStrForm: activeStrForm,
                 NestedStrForms: nestedStrForms,
                 LocalSlots: locals,
-                ArgumentCount: argumentCount);
+                ArgumentCount: argumentCount,
+                PluginFingerprint: pluginFingerprint);
         }
 
         return frames;

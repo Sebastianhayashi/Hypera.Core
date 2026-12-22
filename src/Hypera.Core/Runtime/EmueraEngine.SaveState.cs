@@ -385,8 +385,10 @@ public sealed partial class EmueraEngine
 
             FunctionDescriptor function = Module.Functions[fr.FunctionId];
 
-            // Ids above the game's belong to plugins and move when the set of plugins changes.
-            if (fr.FunctionId >= gameFnCount && !string.Equals(function.Name, fr.FunctionName, StringComparison.Ordinal))
+            // Ids above the game's belong to plugins and move when the set of plugins changes, and a saved
+            // program counter only means something in the code it was taken from.
+            if (function.Segment?.Owner?.Package.Fingerprint != fr.PluginFingerprint
+                || (fr.FunctionId >= gameFnCount && !string.Equals(function.Name, fr.FunctionName, StringComparison.Ordinal)))
             {
                 error = $"Call frame {i} was running '{fr.FunctionName}', which the enabled plugins do not provide.";
                 return false;

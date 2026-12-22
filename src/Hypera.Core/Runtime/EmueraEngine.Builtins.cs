@@ -374,7 +374,7 @@ public sealed partial class EmueraEngine
     // Method Function Lookup & Dynamic Invocation (EXISTMETH / GETMETH / GETMETHS)
     // -------------------------------------------------------------------------
 
-    internal bool TryGetMethodFunction(string name, out FunctionDescriptor? descriptor)
+    internal bool TryGetMethodFunction(string name, Plugins.PluginUnit? asker, out FunctionDescriptor? descriptor)
     {
         descriptor = null;
         if (string.IsNullOrWhiteSpace(name))
@@ -382,7 +382,7 @@ public sealed partial class EmueraEngine
             return false;
         }
 
-        if (_functionsByName.TryGetValue(name.Trim(), out int fnId) &&
+        if (TryFindFunction(asker, name.Trim(), out int fnId) &&
             (uint)fnId < (uint)Module.Functions.Length &&
             Module.Functions[fnId].IsMethodFunction)
         {

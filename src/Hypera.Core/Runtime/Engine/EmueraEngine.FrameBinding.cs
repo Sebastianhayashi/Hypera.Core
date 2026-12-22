@@ -193,7 +193,7 @@ public sealed partial class EmueraEngine
             }
         }
 
-        StringComparison varCmp = module.CompilerOptions.IgnoreCase
+        StringComparison varCmp = (desc.Segment?.Owner?.Options ?? module.CompilerOptions).IgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
@@ -404,6 +404,8 @@ public sealed partial class EmueraEngine
 
     private void BindCallArguments(CallFrame caller, CallFrame callee, FunctionRuntimePlan plan, Instruction insn)
     {
+        // At a call across the border the caller's options decide how arguments convert.
+        bool autoConvert = (caller.Owner?.Options ?? Module.CompilerOptions).CompatiFuncArgAutoConvert;
         SharedFunctionBindingPlan shared = plan.Shared;
         FunctionDescriptor target = shared.Descriptor;
         // Clear ARG@FUNC / ARGS@FUNC before binding arguments (O(1) pre-resolved slot IDs, zero string allocations!)
@@ -574,7 +576,7 @@ public sealed partial class EmueraEngine
                     string val = tag switch
                     {
                         CallArgTag.Str => caller.StrRegisters[strBase + i] ?? string.Empty,
-                        CallArgTag.Int when Module.CompilerOptions.CompatiFuncArgAutoConvert =>
+                        CallArgTag.Int when autoConvert =>
                             caller.IntRegisters[intBase + i].ToString(CultureInfo.InvariantCulture),
                         _ => b.HasDefaultValue ? b.DefaultStrValue : string.Empty,
                     };
@@ -587,7 +589,7 @@ public sealed partial class EmueraEngine
                     string val = tag switch
                     {
                         CallArgTag.Str => caller.StrRegisters[strBase + i] ?? string.Empty,
-                        CallArgTag.Int when Module.CompilerOptions.CompatiFuncArgAutoConvert =>
+                        CallArgTag.Int when autoConvert =>
                             caller.IntRegisters[intBase + i].ToString(CultureInfo.InvariantCulture),
                         _ => b.HasDefaultValue ? b.DefaultStrValue : string.Empty,
                     };
@@ -606,7 +608,7 @@ public sealed partial class EmueraEngine
                     string val = tag switch
                     {
                         CallArgTag.Str => caller.StrRegisters[strBase + i] ?? string.Empty,
-                        CallArgTag.Int when Module.CompilerOptions.CompatiFuncArgAutoConvert =>
+                        CallArgTag.Int when autoConvert =>
                             caller.IntRegisters[intBase + i].ToString(CultureInfo.InvariantCulture),
                         _ => b.HasDefaultValue ? b.DefaultStrValue : string.Empty,
                     };
@@ -624,7 +626,7 @@ public sealed partial class EmueraEngine
                     string val = tag switch
                     {
                         CallArgTag.Str => caller.StrRegisters[strBase + i] ?? string.Empty,
-                        CallArgTag.Int when Module.CompilerOptions.CompatiFuncArgAutoConvert =>
+                        CallArgTag.Int when autoConvert =>
                             caller.IntRegisters[intBase + i].ToString(CultureInfo.InvariantCulture),
                         _ => b.HasDefaultValue ? b.DefaultStrValue : string.Empty,
                     };
@@ -642,7 +644,7 @@ public sealed partial class EmueraEngine
                     string val = tag switch
                     {
                         CallArgTag.Str => caller.StrRegisters[strBase + i] ?? string.Empty,
-                        CallArgTag.Int when Module.CompilerOptions.CompatiFuncArgAutoConvert =>
+                        CallArgTag.Int when autoConvert =>
                             caller.IntRegisters[intBase + i].ToString(CultureInfo.InvariantCulture),
                         _ => b.HasDefaultValue ? b.DefaultStrValue : string.Empty,
                     };
@@ -660,7 +662,7 @@ public sealed partial class EmueraEngine
                     string val = tag switch
                     {
                         CallArgTag.Str => caller.StrRegisters[strBase + i] ?? string.Empty,
-                        CallArgTag.Int when Module.CompilerOptions.CompatiFuncArgAutoConvert =>
+                        CallArgTag.Int when autoConvert =>
                             caller.IntRegisters[intBase + i].ToString(CultureInfo.InvariantCulture),
                         _ => b.HasDefaultValue ? b.DefaultStrValue : string.Empty,
                     };

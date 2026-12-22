@@ -85,7 +85,7 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
             if (c is '%' or '{')
             {
                 // Triple symbol handling (%%% or {{{) when !SystemIgnoreTripleSymbol
-                if (!engine.Module.CompilerOptions.SystemIgnoreTripleSymbol &&
+                if (!(engine.RunningPlugin?.Options ?? engine.Module.CompilerOptions).SystemIgnoreTripleSymbol &&
                     i + 2 < formTemplate.Length &&
                     formTemplate[i + 1] == c &&
                     formTemplate[i + 2] == c)

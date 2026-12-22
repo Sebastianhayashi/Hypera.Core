@@ -117,7 +117,7 @@ internal static partial class VmBuiltinExecutor
                 return engine.CurrentAlignmentName;
 
             case BuiltinMethodKind.GETDOINGFUNCTION:
-                return frame.FunctionName;
+                return frame.ScriptFunctionName;
 
             case BuiltinMethodKind.ERDNAME:
             {

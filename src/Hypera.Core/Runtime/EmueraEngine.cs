@@ -109,7 +109,7 @@ public sealed partial class EmueraEngine : IDisposable
             concreteVars.EnvironmentProvider = () => HostEnvironment;
             concreteVars.CurrentFileProvider = ResolveCurrentSourceFile;
             concreteVars.CurrentLineProvider = ResolveCurrentSourceLine;
-            concreteVars.CurrentFunctionProvider = () => _callStack.Count > 0 ? _callStack[^1].FunctionName : string.Empty;
+            concreteVars.CurrentFunctionProvider = () => _callStack.Count > 0 ? _callStack[^1].ScriptFunctionName : string.Empty;
         }
 
         Audio = audio ?? new NullAudioBackend();
@@ -367,7 +367,17 @@ public sealed partial class EmueraEngine : IDisposable
 
     internal List<CallFrame> InternalCallStack => _callStack;
     internal bool HasActiveFrames => _callStack.Count > 0;
-    internal IDynamicEvaluator ActiveDynamicEvaluator => DynamicEvaluator ?? DefaultRuntimeDynamicEvaluator.Instance;
+    internal IDynamicEvaluator ActiveDynamicEvaluator =>
+        DynamicEvaluator is Compiler.RuntimeDynamicCompiler compiler && RunningPlugin is { } plugin
+            ? compiler.For(plugin)
+            : DynamicEvaluator ?? DefaultRuntimeDynamicEvaluator.Instance;
+
+    /// <summary>The plugin whose function is on top of the call stack, or <see langword="null"/>.</summary>
+    internal Plugins.PluginUnit? RunningPlugin => _callStack.Count > 0 ? _callStack[^1].Owner : null;
+
+    /// <summary>The stored name of a variable that the running script names.</summary>
+    internal string ScopedVariableName(string name) =>
+        Module.Linked?.ScopeVariableName(RunningPlugin, name) ?? name;
 
     public void ConfigureSaveDirectory(WritableSaveDirectory saveDirectory) =>
         ConfigureWritableStorage(saveDirectory);

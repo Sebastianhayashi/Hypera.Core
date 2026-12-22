@@ -431,34 +431,34 @@ internal static partial class VmBuiltinExecutor
                 return EvalClearMemory();
 
             case BuiltinMethodKind.ISDEFINED:
-                return EvalIsDefined(engine, w.GetStr(0));
+                return EvalIsDefined(engine, frame.Owner, w.GetStr(0));
 
             case BuiltinMethodKind.ENUMFUNCBEGINSWITH:
-                return EvalEnumFunctions(engine, vars, w, EnumMatchAction.BeginsWith);
+                return EvalEnumFunctions(engine, frame.Owner, vars, w, EnumMatchAction.BeginsWith);
 
             case BuiltinMethodKind.ENUMFUNCENDSWITH:
-                return EvalEnumFunctions(engine, vars, w, EnumMatchAction.EndsWith);
+                return EvalEnumFunctions(engine, frame.Owner, vars, w, EnumMatchAction.EndsWith);
 
             case BuiltinMethodKind.ENUMFUNCWITH:
-                return EvalEnumFunctions(engine, vars, w, EnumMatchAction.Contains);
+                return EvalEnumFunctions(engine, frame.Owner, vars, w, EnumMatchAction.Contains);
 
             case BuiltinMethodKind.ENUMVARBEGINSWITH:
-                return EvalEnumVariables(vars, w, EnumMatchAction.BeginsWith);
+                return EvalEnumVariables(engine, frame.Owner, vars, w, EnumMatchAction.BeginsWith);
 
             case BuiltinMethodKind.ENUMVARENDSWITH:
-                return EvalEnumVariables(vars, w, EnumMatchAction.EndsWith);
+                return EvalEnumVariables(engine, frame.Owner, vars, w, EnumMatchAction.EndsWith);
 
             case BuiltinMethodKind.ENUMVARWITH:
-                return EvalEnumVariables(vars, w, EnumMatchAction.Contains);
+                return EvalEnumVariables(engine, frame.Owner, vars, w, EnumMatchAction.Contains);
 
             case BuiltinMethodKind.ENUMMACROBEGINSWITH:
-                return EvalEnumMacros(engine, vars, w, EnumMatchAction.BeginsWith);
+                return EvalEnumMacros(engine, frame.Owner, vars, w, EnumMatchAction.BeginsWith);
 
             case BuiltinMethodKind.ENUMMACROENDSWITH:
-                return EvalEnumMacros(engine, vars, w, EnumMatchAction.EndsWith);
+                return EvalEnumMacros(engine, frame.Owner, vars, w, EnumMatchAction.EndsWith);
 
             case BuiltinMethodKind.ENUMMACROWITH:
-                return EvalEnumMacros(engine, vars, w, EnumMatchAction.Contains);
+                return EvalEnumMacros(engine, frame.Owner, vars, w, EnumMatchAction.Contains);
 
             case BuiltinMethodKind.ENUMFILES:
                 return EvalEnumFiles(engine, vars, w);
@@ -476,7 +476,7 @@ internal static partial class VmBuiltinExecutor
                 return 0L;
 
             case BuiltinMethodKind.EXISTMETH:
-                return engine.TryGetMethodFunction(w.GetStr(0), out FunctionDescriptor? methDesc) && methDesc is not null
+                return engine.TryGetMethodFunction(w.GetStr(0), frame.Owner, out FunctionDescriptor? methDesc) && methDesc is not null
                     ? (methDesc.MethodReturnKind == VariableValueKind.Str ? 2L : 1L)
                     : 0L;
 

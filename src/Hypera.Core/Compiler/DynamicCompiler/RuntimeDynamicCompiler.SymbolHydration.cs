@@ -97,6 +97,71 @@ public sealed partial class RuntimeDynamicCompiler
         return st;
     }
 
+    /// <summary>The compiler that sees the names of one plugin and, behind them, the game's.</summary>
+    internal RuntimeDynamicCompiler For(Plugins.PluginUnit owner)
+    {
+        if (_owner is not null)
+        {
+            return _root!.For(owner);
+        }
+
+        if (!_owners.TryGetValue(owner, out RuntimeDynamicCompiler? compiler))
+        {
+            compiler = new RuntimeDynamicCompiler(this, owner, CreatePluginSymbolTable(owner));
+            _owners.Add(owner, compiler);
+        }
+
+        return compiler;
+    }
+
+    private SymbolTable CreatePluginSymbolTable(Plugins.PluginUnit owner)
+    {
+        BytecodeModule module = _module;
+        var table = new SymbolTable(owner.Options, _symbols.External with { ReplaceConfig = owner.Package.Module.ReplaceConfig });
+        table.LayerOver(_symbols);
+        table.ImportExtensions(owner.Package.Module.ExtensionImports);
+
+        var diagnostics = new DiagnosticBag();
+        foreach ((string name, string stored) in owner.Variables)
+        {
+            if (module.TryResolveStaticSlotId(stored, out int slotId) && module.TryGetStaticDescriptor(slotId) is { } g)
+            {
+                var variable = new ResolvedVariable
+                {
+                    SlotId = slotId,
+                    Name = name,
+                    ValueKind = g.ValueKind,
+                    Scope = g.Scope,
+                    ArrayRank = g.Dimensions.Length,
+                    Dimensions = g.Dimensions,
+                    IsCharaData = g.IsCharaData,
+                    IsSavedata = g.IsSavedata,
+                    IsGlobal = g.IsGlobal,
+                    IsConst = g.IsConst,
+                    DefaultIntValues = g.DefaultIntValues.IsDefault ? [] : g.DefaultIntValues,
+                    DefaultStrValues = g.DefaultStrValues.IsDefault ? [] : g.DefaultStrValues,
+                };
+                table.TryAddGlobalUserVariable(variable, default, null, diagnostics);
+                variable.SlotId = slotId;
+            }
+        }
+
+        table.LazyFunctionHydrator = name =>
+        {
+            if (!owner.Functions.TryGetValue(name, out int functionId))
+            {
+                return null;
+            }
+
+            FunctionDescriptor function = module.Functions[functionId];
+            UserFunctionSymbol symbol = HydrateFunctionDescriptorLocked(module, table, function);
+            table.AliasFunction(name, function.Name);
+            return symbol;
+        };
+
+        return table;
+    }
+
     private static UserFunctionSymbol EnsureFunctionHydrated(
         BytecodeModule module,
         SymbolTable st,

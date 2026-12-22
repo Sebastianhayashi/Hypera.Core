@@ -35,6 +35,9 @@ public sealed partial class CallFrame
 
     public int FunctionId { get; }
     public string FunctionName { get; }
+
+    /// <summary>The name a script knows the function by, without the plugin it belongs to.</summary>
+    internal string ScriptFunctionName => Owner?.ShortName(FunctionName) ?? FunctionName;
     public int EntryPc { get; init; }
     public int ProgramCounter { get; set; }
     public long[] IntRegisters { get; }
@@ -164,7 +167,8 @@ public sealed partial class CallFrame
 
     public bool TryGetLocal(string name, bool ignoreCase, out FrameLocalStorage? storage)
     {
-        StringComparison cmp = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        // A plugin's code runs with the plugin's own options.
+        StringComparison cmp = (Owner?.Options.IgnoreCase ?? ignoreCase) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         FrameLocalStorage[] locals = LocalSlots;
         for (int i = 0; i < locals.Length; i++)
         {

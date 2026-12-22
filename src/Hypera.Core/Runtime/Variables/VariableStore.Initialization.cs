@@ -127,6 +127,10 @@ public sealed partial class VariableStore
     internal const char ShadowedBuiltinPrefix = '~';
 
     /// <summary>The number this store gave a built-in, also when a game variable has taken its name.</summary>
+    /// <summary>The stored name of a variable that a script of <paramref name="asker"/> names.</summary>
+    internal string ScopedName(Plugins.PluginUnit? asker, string name) =>
+        _module?.Linked?.ScopeVariableName(asker, name) ?? name;
+
     internal int? BuiltinSlot(string name) =>
         _localNameToSlot.TryGetValue(ShadowedBuiltinPrefix + name, out int slotId) || _localNameToSlot.TryGetValue(name, out slotId)
             || (_module?.TryResolveStaticSlotId(name, out slotId) ?? false)
