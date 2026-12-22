@@ -399,6 +399,44 @@ public sealed class PluginUnitTests
         Assert.Equal("8", Output(Run(plugin, FirstGame(), Profile(profile))).Trim());
     }
 
+    private const string GameLookups = """
+        @MAIN
+        CALL GAME_FN
+        TRYCALL GAME_FN
+        CALLFORM GAME_OTHER
+        CALLF GAME_METHOD()
+        X = GAME_VALUE() + GAME_VALUE()
+        CFLAG:好感度 = 1
+        CFLAG:0:好感度 = 2
+        CVARSET CFLAG, "信頼", 5
+        X = GETNUM(ABL, "技巧")
+        CALL OWN
+        @OWN
+        CFLAG:好感度 = 3
+        """;
+
+    [Fact]
+    public void WhatIsLookedUpInTheGame_IsListedOnceForEachName()
+    {
+        Diagnostic[] listed = [.. CompilePlugin(GameLookups).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Info)];
+
+        Assert.Equal(
+            [("ERA1935", 2), ("ERA1935", 4), ("ERA1935", 5), ("ERA1935", 6), ("ERA1936", 7), ("ERA1936", 9), ("ERA1936", 10)],
+            listed.OrderBy(d => d.Span.StartLine).Select(d => (d.Code, d.Span.StartLine)));
+        Assert.All(listed, d => Assert.EndsWith("PLUGIN.ERB", d.FilePath, StringComparison.OrdinalIgnoreCase));
+        Assert.All(listed, d => Assert.True(d.Span.StartColumn > 0));
+    }
+
+    [Fact]
+    public void AnOrdinaryGame_HasNoSuchList()
+    {
+        var vfs = new CompilerMemoryVfs().AddFile("ERB/GAME.ERB", "@MAIN\nCALL NOWHERE\nX = NOVALUE()\nRETURN\n");
+
+        CompilationResult result = new ErbProjectCompiler().CompileProject(vfs, throwOnError: false);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code is "ERA1935" or "ERA1936");
+    }
+
     [Fact]
     public void EveryFunctionKeepsItsBodyAndArguments()
     {

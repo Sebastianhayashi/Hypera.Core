@@ -460,6 +460,7 @@ public sealed partial class SymbolTable
         variable.SlotId = _staticVariables.Count;
         _staticVariables.Add(variable);
         _globalVariables[variable.Name] = variable;
+        _userGlobalSites[variable.Name] = (span, filePath);
         return true;
     }
 

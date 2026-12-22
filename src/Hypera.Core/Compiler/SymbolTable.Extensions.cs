@@ -62,13 +62,42 @@ public sealed partial class SymbolTable
     private readonly List<ExtensionDeclaration> _extensions = [];
     private readonly Dictionary<string, ExtensionDeclaration> _extensionsByName = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly HashSet<(string Code, string Name, string File)> _reportedGameLookups = [];
+
+    /// <summary>
+    /// Lists, for a plugin unit, a function that is looked for in the game when the code runs. A misspelt name can
+    /// only be found this way.
+    /// </summary>
+    internal void ReportGameFunction(string name, SourceSpan span, string? filePath, DiagnosticBag diagnostics)
+    {
+        if (IsNewGameLookup("ERA1935", name, filePath))
+        {
+            diagnostics.ReportInfo("ERA1935", $"The function '@{name}' is not in this plugin. It is looked up in the game when the code runs.", span, filePath, null, [name]);
+        }
+    }
+
+    /// <summary>The same for a name that the game's CSV data gives an index.</summary>
+    internal void ReportGameName(string name, string variable, SourceSpan span, string? filePath, DiagnosticBag diagnostics)
+    {
+        if (IsNewGameLookup("ERA1936", name, filePath))
+        {
+            diagnostics.ReportInfo("ERA1936", $"The name '{name}' of '{variable}' is looked up in the game when the code runs.", span, filePath, null, [name, variable]);
+        }
+    }
+
+    private bool IsNewGameLookup(string code, string name, string? filePath) =>
+        External.IsPluginUnit && _reportedGameLookups.Add((code, name.ToUpperInvariant(), filePath ?? string.Empty));
+
+    /// <summary>Where the game declares its global variables, for messages about them.</summary>
+    private readonly Dictionary<string, (SourceSpan Span, string? FilePath)> _userGlobalSites = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Declared extension instructions, in import-table order.</summary>
     public IReadOnlyList<ExtensionDeclaration> Extensions => _extensions;
 
     public bool TryGetExtension(string name, out ExtensionDeclaration declaration)
     {
-        if (_extensionsByName.TryGetValue(name, out ExtensionDeclaration? found)
-            && (_options.IgnoreCase || string.Equals(found.Name, name, StringComparison.Ordinal)))
+        // Extension names never depend on case, so that swapping the plugin cannot change what a game means.
+        if (_extensionsByName.TryGetValue(name, out ExtensionDeclaration? found))
         {
             declaration = found;
             return true;
@@ -116,12 +145,12 @@ public sealed partial class SymbolTable
             return;
         }
 
-        bool ignoreFuncCase = _options.IgnoreCase && !_options.CompatiFunctionNoIgnoreCase;
-        if (IsReservedKeyword(name)
-            || IsFunctionLocalBuiltinName(name)
-            || BuiltinInstructionCatalog.TryGet(name, _options.IgnoreCase, _options.UseScopedVariableInstruction, out _)
-            || BuiltinMethodCatalog.TryGet(name, ignoreFuncCase, _options.SkiaRealNumericProfile, out _)
-            || BuiltinVariableCatalog.TryGet(name, _options.IgnoreCase, _options.SkiaRealNumericProfile, out _))
+        // Case never separates an extension name from a built-in one, whatever the game's settings say.
+        if (ReservedKeywordsCaseInsensitive.Contains(name)
+            || IsFunctionLocalBuiltinName(name.ToUpperInvariant())
+            || BuiltinInstructionCatalog.TryGet(name, ignoreCase: true, _options.UseScopedVariableInstruction, out _)
+            || BuiltinMethodCatalog.TryGet(name, ignoreCase: true, _options.SkiaRealNumericProfile, out _)
+            || BuiltinVariableCatalog.TryGet(name, ignoreCase: true, _options.SkiaRealNumericProfile, out _))
         {
             diagnostics.ReportError("ERA1917", $"The extension instruction '{name}' has the name of a built-in instruction, function, variable or keyword.", declaration.Span, declaration.FilePath, null, [name]);
             return;
@@ -164,15 +193,15 @@ public sealed partial class SymbolTable
     {
         foreach (ExtensionDeclaration d in _extensions)
         {
-            if (_macros.ContainsKey(d.Name))
+            if (_macros.Keys.Any(n => string.Equals(n, d.Name, StringComparison.OrdinalIgnoreCase)))
             {
                 diagnostics.ReportError("ERA1918", $"The extension instruction '{d.Name}' has the name of a #DEFINE macro.", d.Span, d.FilePath, null, [d.Name]);
             }
-            else if (_globalVariables.ContainsKey(d.Name))
+            else if (_userGlobalSites.TryGetValue(d.Name, out (SourceSpan Span, string? FilePath) variable))
             {
-                diagnostics.ReportError("ERA1919", $"The variable '{d.Name}' has the name of a declared extension instruction.", d.Span, d.FilePath, null, [d.Name]);
+                diagnostics.ReportError("ERA1919", $"The variable '{d.Name}' has the name of a declared extension instruction.", variable.Span, variable.FilePath, null, [d.Name]);
             }
-            else if (_funcRefs.ContainsKey(d.Name)
+            else if (_funcRefs.Keys.Any(n => string.Equals(n, d.Name, StringComparison.OrdinalIgnoreCase))
                 || _allFunctions.Any(f => string.Equals(f.Name, d.Name, StringComparison.OrdinalIgnoreCase)))
             {
                 diagnostics.ReportError("ERA1920", $"The extension instruction '{d.Name}' has the name of a function of the game.", d.Span, d.FilePath, null, [d.Name]);

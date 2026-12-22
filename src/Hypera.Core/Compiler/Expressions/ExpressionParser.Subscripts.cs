@@ -301,6 +301,11 @@ public sealed partial class ExpressionParser
         bool allowKeywordLookup = !(variable.IsCharaData && dimIndex == 0);
         if (sub.ValueKind == VariableValueKind.Str && allowKeywordLookup && variable is { IsSetByGame: true, IsCalc: false })
         {
+            if (sub is StrLiteralExpr gameName)
+            {
+                _symbols.ReportGameName(gameName.Value, variable.Name, sub.Span, ctx.FilePath, ctx.Diagnostics);
+            }
+
             return new KeywordSubscriptExpr(variable.Name, dimIndex, sub, sub.Span) { ByPosition = true };
         }
 

@@ -15,7 +15,8 @@ public sealed partial class ErbProjectCompiler
             PreprocessedLine line,
             int col1Based,
             int nameLength,
-            SourceSpan lineSpan)
+            SourceSpan lineSpan,
+            SourceSpan afterName)
         {
             bool hasSpace = !rawAfterName.IsEmpty
                 && (rawAfterName[0] is ' ' or '\t' || (_options.SystemAllowFullSpace && rawAfterName[0] == '\u3000'));
@@ -32,25 +33,28 @@ public sealed partial class ErbProjectCompiler
 
             if (!rawAfterName.IsEmpty && !hasSpace)
             {
-                _diagnostics.ReportError(
-                    "ERA1506",
-                    $"Unexpected character '{rawAfterName[0]}' immediately after instruction '{declaration.Name}'.",
-                    lineSpan,
-                    _fn.FilePath,
-                    null,
-                    [declaration.Name, rawAfterName[0].ToString()]);
-                return;
-            }
+                char sep = rawAfterName[0];
+                if (sep == '\u3000')
+                {
+                    _diagnostics.ReportError(
+                        "ERA1505",
+                        $"Full-width space after instruction '{declaration.Name}' is forbidden when SystemAllowFullSpace is false.",
+                        afterName,
+                        _fn.FilePath,
+                        null,
+                        [declaration.Name]);
+                }
+                else
+                {
+                    _diagnostics.ReportError(
+                        "ERA1506",
+                        $"Unexpected character '{sep}' immediately after instruction '{declaration.Name}'.",
+                        afterName,
+                        _fn.FilePath,
+                        null,
+                        [declaration.Name, sep.ToString()]);
+                }
 
-            if (_fn.IsMethod)
-            {
-                _diagnostics.ReportError(
-                    "ERA1540",
-                    $"Instruction '{declaration.Name}' is forbidden inside '#FUNCTION'/'#FUNCTIONS' method '@{_fn.Name}'.",
-                    lineSpan,
-                    _fn.FilePath,
-                    null,
-                    [declaration.Name, _fn.Name]);
                 return;
             }
 
@@ -69,7 +73,8 @@ public sealed partial class ErbProjectCompiler
             SourceSpan lineSpan)
         {
             var result = ImmutableArray.CreateBuilder<ExprNode?>();
-            ReadOnlySpan<char> clean = TrimSpaces(StripComment(text));
+            // The lexer drops a comment itself; it knows where string literals end.
+            ReadOnlySpan<char> clean = TrimSpaces(text);
             if (clean.IsEmpty)
             {
                 return [];
@@ -119,14 +124,14 @@ public sealed partial class ErbProjectCompiler
             }
             else
             {
-                start = FindFormStart(text, before);
+                start = FindFormStart(text.ToString(), line, before);
                 if (start < 0)
                 {
                     return ParseExtensionArguments(text, line, col1Based, lineSpan);
                 }
 
                 head = ParseExtensionArguments(text[..(start - 1)], line, col1Based, lineSpan);
-                while (start < text.Length && (text[start] is ' ' or '\t'))
+                while (start < text.Length && (text[start] is ' ' or '\t' || (_options.SystemAllowFullSpace && text[start] == '\u3000')))
                 {
                     start++;
                 }
@@ -146,38 +151,43 @@ public sealed partial class ErbProjectCompiler
             return result.ToImmutable();
         }
 
-        /// <summary>Returns the position after the <paramref name="commas"/>th top-level comma, or -1.</summary>
-        private int FindFormStart(ReadOnlySpan<char> text, int commas)
+        /// <summary>
+        /// Returns the position after the comma that ends the <paramref name="commas"/>th argument, or -1.
+        /// The lexer that reads <c>CALL</c> arguments finds it, so FORM text begins where <c>CALL</c> would see the
+        /// next argument.
+        /// </summary>
+        private int FindFormStart(string text, PreprocessedLine line, int commas)
         {
-            int depth = 0;
-            for (int i = 0; i < text.Length; i++)
+            // The arguments before the FORM text are parsed, and reported on, separately.
+            var ignored = new DiagnosticBag();
+            int pos = 0;
+            while (commas > 0)
             {
-                if (TrySkipStringLiteral(text, ref i))
-                {
-                    i--;
-                    continue;
-                }
-
-                char c = text[i];
-                if (c is '(' or '[')
-                {
-                    depth++;
-                }
-                else if (c is ')' or ']')
-                {
-                    depth--;
-                }
-                else if (c == ';' && IsCommentStartAt(text, i, _options.EnableSpecialCommentPrefixes, _isDebugMode))
+                ImmutableArray<ErbToken> tokens = _lexer.TokenizeSlice(
+                    text, ref pos, line.FileId, _fn.FilePath, line.LineNo, 1, ignored, LexModeFlags.None, stopChar: ',');
+                if (pos >= text.Length)
                 {
                     return -1;
                 }
-                else if (c == ',' && depth == 0 && --commas == 0)
+
+                pos++;
+                commas--;
+
+                // A macro may expand to several arguments.
+                int depth = 0;
+                foreach (ErbToken token in tokens)
                 {
-                    return i + 1;
+                    depth += token.Kind is ErbTokenKind.OpenParen or ErbTokenKind.OpenBracket ? 1
+                        : token.Kind is ErbTokenKind.CloseParen or ErbTokenKind.CloseBracket ? -1
+                        : 0;
+                    if (depth == 0 && token.Kind == ErbTokenKind.Comma)
+                    {
+                        commas--;
+                    }
                 }
             }
 
-            return -1;
+            return pos;
         }
     }
 }
