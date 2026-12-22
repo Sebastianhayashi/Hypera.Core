@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
 using Hypera.Bytecode;
@@ -26,6 +27,7 @@ public sealed record PluginManifest
     private const int MaxIdLength = 64;
     private const int MaxNameLength = 128;
     private const int MaxTextLength = 256;
+    private const int MaxLabelLength = 80;
 
     public required string Id { get; init; }
     public required PluginVersion Version { get; init; }
@@ -146,8 +148,8 @@ public sealed record PluginManifest
                 Error("HPX1007", "Field '{0}': '{1}' is not a major.minor interface version.", "engine", engineText);
             }
 
-            string? name = String(fields, "name", "name", required: false, MaxTextLength);
-            string? author = String(fields, "author", "author", required: false, MaxTextLength);
+            string? name = Label(fields, "name");
+            string? author = Label(fields, "author");
 
             int priority = 0;
             if (fields.TryGetValue("priority", out JsonElement priorityElement)
@@ -351,6 +353,73 @@ public sealed record PluginManifest
             }
 
             return value;
+        }
+
+        /// <summary>
+        /// A text that hosts show beside other text, trimmed; null when there is none. It may hold nothing that
+        /// changes how its surroundings read or that cannot be seen.
+        /// </summary>
+        private string? Label(Dictionary<string, JsonElement> fields, string field)
+        {
+            if (!fields.TryGetValue(field, out JsonElement element))
+            {
+                return null;
+            }
+
+            if (element.ValueKind != JsonValueKind.String)
+            {
+                TypeError(field, "String", "a string");
+                return null;
+            }
+
+            string value = element.GetString()!;
+            string trimmed = value.Trim();
+            if (value.Length == 0)
+            {
+                Error("HPX1008", "Field '{0}' must have 1 to {1} characters and no control characters.", field, MaxLabelLength.ToString(CultureInfo.InvariantCulture));
+                return null;
+            }
+
+            if (!CanBeShown(value) || trimmed.EnumerateRunes().Count() > MaxLabelLength)
+            {
+                Error("HPX1017", "Field '{0}' must have at most {1} characters and no control characters, direction marks or invisible characters.", field, MaxLabelLength.ToString(CultureInfo.InvariantCulture));
+                return null;
+            }
+
+            return trimmed.Length == 0 ? null : trimmed;
+        }
+
+        private static bool CanBeShown(string text)
+        {
+            bool afterCharacter = false;
+            foreach (Rune rune in text.EnumerateRunes())
+            {
+                // A variation selector picks the shape of the character before it, as in some Japanese names.
+                if (rune.Value is (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0100 and <= 0xE01EF))
+                {
+                    if (!afterCharacter)
+                    {
+                        return false;
+                    }
+
+                    afterCharacter = false;
+                    continue;
+                }
+
+                if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
+                        or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                        or UnicodeCategory.OtherNotAssigned
+                    // Characters of other categories that show nothing.
+                    || rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or (>= 0x180B and <= 0x180F)
+                        or 0x2800 or 0x3164 or 0xFFA0 or (>= 0xE0000 and <= 0xE0FFF))
+                {
+                    return false;
+                }
+
+                afterCharacter = !Rune.IsWhiteSpace(rune);
+            }
+
+            return true;
         }
 
         private bool IsArray(JsonElement element, string field, int maxItems)

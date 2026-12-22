@@ -600,6 +600,7 @@
   "diag.HPX1014.RequiredAfterOptional": "Field '{0}': invalid parameter '{1}': a required parameter cannot follow an optional one.",
   "diag.HPX1015": "Field '{0}' must be INT or STR, not '{1}'.",
   "diag.HPX1016": "Unknown field '{0}' is ignored.",
+  "diag.HPX1017": "Field '{0}' must have at most {1} characters and no control characters, direction marks or invisible characters.",
   "diag.HPX1101": "plugin.json is missing.",
   "diag.HPX1102": "The plugin cannot be read: {0}",
   "diag.HPX1103": "Unexpected entry '{0}' in the plugin.",

@@ -45,6 +45,38 @@ public sealed class PluginPackageTests : IDisposable
         AssertLocalized(problem);
     }
 
+    [Theory]
+    [InlineData("name", "Safe plugin \u202Exph.0.0.1 liva")]
+    [InlineData("name", "\u200B\u200B")]
+    [InlineData("name", "two\\nlines")]
+    [InlineData("name", "\u3164")]
+    [InlineData("name", "\uFE0F")]
+    [InlineData("author", "\u2028\u2028x")]
+    [InlineData("author", "a\u2066b\u2069")]
+    public void Manifest_RefusesNamesThatHideOrTurnText(string field, string value)
+    {
+        string json = $$"""{"schema":1,"id":"a","version":"1.0.0","engine":"6.0","{{field}}":"{{value}}"}""";
+
+        Assert.False(PluginManifest.TryParse(Encoding.UTF8.GetBytes(json), "p", out _, out ImmutableArray<Diagnostic> problems));
+
+        Diagnostic problem = Assert.Single(problems);
+        Assert.Equal("HPX1017", problem.Code);
+        Assert.Contains(field, problem.Message);
+        AssertLocalized(problem);
+    }
+
+    [Fact]
+    public void Manifest_TrimsNamesAndCountsAtMostEightyCharacters()
+    {
+        static string Json(string name) => $$"""{"schema":1,"id":"a","version":"1.0.0","engine":"6.0","name":"{{name}}"}""";
+        string eighty = new('灯', 78);
+
+        Assert.True(PluginManifest.TryParse(Encoding.UTF8.GetBytes(Json($"  {eighty}葛\uDB40\uDD00  ")), null, out PluginManifest? manifest, out _));
+        Assert.Equal(eighty + "葛\U000E0100", manifest.Name);
+        Assert.False(PluginManifest.TryParse(Encoding.UTF8.GetBytes(Json(new string('W', 81))), null, out _, out var problems));
+        Assert.Equal("HPX1017", Assert.Single(problems).Code);
+    }
+
     [Fact]
     public void Manifest_UnknownFieldsOnlyWarn()
     {
