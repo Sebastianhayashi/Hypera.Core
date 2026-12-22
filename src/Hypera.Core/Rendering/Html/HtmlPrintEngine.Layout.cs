@@ -22,8 +22,12 @@ public static partial class HtmlPrintEngine
         ArgumentNullException.ThrowIfNull(measurer);
         html ??= string.Empty;
 
-        var fontStack = new Stack<(string Family, uint Color, uint FocusColor)>();
-        fontStack.Push((baseStyle.FontFamily, baseStyle.ForeColorRgba, baseStyle.FocusColorRgba));
+        var fontStack = new Stack<(string Family, uint Color, uint FocusColor, TextEffect Effect)>();
+        fontStack.Push((
+            baseStyle.FontFamily,
+            baseStyle.ForeColorRgba,
+            baseStyle.FocusColorRgba,
+            new TextEffect(baseStyle.OutlineColorRgba, baseStyle.OutlineWidth, baseStyle.BackgroundRgba)));
 
         int boldDepth = (baseStyle.FontStyle & FontStyleFlags.Bold) != 0 ? 1 : 0;
         int italicDepth = (baseStyle.FontStyle & FontStyleFlags.Italic) != 0 ? 1 : 0;
@@ -181,7 +185,7 @@ public static partial class HtmlPrintEngine
                             uint bcolor = attrs.TryGetValue("bcolor", out string? bc) && RenderingColor.TryParseHtmlColor(bc, out uint parsedBc)
                                 ? parsedBc
                                 : top.FocusColor;
-                            fontStack.Push((face, color, bcolor));
+                            fontStack.Push((face, color, bcolor, ReadTextEffect(attrs, top.Effect)));
                         }
 
                         break;
@@ -342,7 +346,10 @@ public static partial class HtmlPrintEngine
                     FontSize: partFontSize,
                     FontStyle: activeStyle,
                     SamplingMode: baseStyle.SamplingMode,
-                    Button: currentButton));
+                    Button: currentButton,
+                    OutlineColorRgba: activeFont.Effect.OutlineRgba,
+                    OutlineWidth: activeFont.Effect.OutlineWidth,
+                    BackgroundRgba: activeFont.Effect.BackgroundRgba));
                 currentPlain.Append(display);
                 cursorX += w;
                 lineMaxRight = MathF.Max(lineMaxRight, cursorX);
@@ -372,7 +379,10 @@ public static partial class HtmlPrintEngine
                             FontSize: partFontSize,
                             FontStyle: activeStyle,
                             SamplingMode: baseStyle.SamplingMode,
-                            Button: currentButton));
+                            Button: currentButton,
+                            OutlineColorRgba: activeFont.Effect.OutlineRgba,
+                            OutlineWidth: activeFont.Effect.OutlineWidth,
+                            BackgroundRgba: activeFont.Effect.BackgroundRgba));
                         currentPlain.Append(piece);
                         cursorX += fullWidth;
                         lineMaxRight = MathF.Max(lineMaxRight, cursorX);
@@ -417,7 +427,10 @@ public static partial class HtmlPrintEngine
                         FontSize: partFontSize,
                         FontStyle: activeStyle,
                         SamplingMode: baseStyle.SamplingMode,
-                        Button: currentButton));
+                        Button: currentButton,
+                        OutlineColorRgba: activeFont.Effect.OutlineRgba,
+                        OutlineWidth: activeFont.Effect.OutlineWidth,
+                        BackgroundRgba: activeFont.Effect.BackgroundRgba));
                     currentPlain.Append(slice);
                     cursorX += sliceW;
                     lineMaxRight = MathF.Max(lineMaxRight, cursorX);
@@ -433,6 +446,22 @@ public static partial class HtmlPrintEngine
 
         FlushCurrentLine(forceEmpty: lines.Count == 0);
         return lines;
+    }
+
+    private readonly record struct TextEffect(uint OutlineRgba, int OutlineWidth, uint BackgroundRgba);
+
+    private static TextEffect ReadTextEffect(Dictionary<string, string> attrs, TextEffect inherited)
+    {
+        if (attrs.TryGetValue("hproutline", out string? o) && RenderingColor.TryParseHtmlColor(o, out uint outline) &&
+            attrs.TryGetValue("hproutlinewidth", out string? w) &&
+            int.TryParse(w, NumberStyles.Integer, CultureInfo.InvariantCulture, out int width))
+        {
+            inherited = inherited with { OutlineRgba = outline, OutlineWidth = Math.Clamp(width, 0, VirtualConsoleBuffer.MaxTextOutlineWidth) };
+        }
+
+        return attrs.TryGetValue("hprbg", out string? b) && RenderingColor.TryParseHtmlColor(b, out uint background)
+            ? inherited with { BackgroundRgba = background }
+            : inherited;
     }
 
     private static List<ConsoleRenderPart> ApplyAlignment(

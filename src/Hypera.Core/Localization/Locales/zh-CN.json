@@ -7,6 +7,8 @@
   "diag.severity.info": "信息",
   "diag.severity.warning": "警告",
   "diag.severity.error": "错误",
+  "diag.runtime_argument_out_of_range": "{0}：第 {1} 个参数必须在 {2} 到 {3} 之间，实际为 {4}。",
+  "diag.savestate_older_version": "此即时存档（.hss 格式 {0}）由旧版 Hypera 制作，无法读取（本版本读取格式 {1}）。",
   "diag.compile_failed": "编译失败，共 {0} 个错误。首个错误: {1}",
   "diag.compile_failed_count": "编译失败，共 {0} 条诊断。",
   "diag.heb.version_too_old": "此游戏数据使用 HEB 格式版本 {0}，当前 Hypera 已无法读取。需要作者用新版 Hypera 重新打包。",
