@@ -26,23 +26,29 @@ internal static class SectionArea
                 throw new InvalidDataException($"Too many extension sections ({count}).");
             }
 
+            var buffer = new byte[4096];
             for (uint i = 0; i < count; i++)
             {
                 string tag = Encoding.ASCII.GetString(reader.ReadBytes(4));
                 ushort flags = reader.ReadUInt16();
                 reader.ReadUInt16(); // Section version.
                 ulong length = reader.ReadUInt64();
-                if (length > (ulong)(reader.BaseStream.Length - reader.BaseStream.Position))
-                {
-                    throw new InvalidDataException($"Extension section '{tag}' is longer than the file.");
-                }
-
                 if ((flags & Required) != 0)
                 {
                     return tag;
                 }
 
-                reader.BaseStream.Position += (long)length;
+                // Read rather than seek: a replay may come from a stream that cannot seek.
+                while (length > 0)
+                {
+                    int read = reader.Read(buffer, 0, (int)Math.Min(length, (ulong)buffer.Length));
+                    if (read == 0)
+                    {
+                        throw new InvalidDataException($"Extension section '{tag}' is longer than the file.");
+                    }
+
+                    length -= (ulong)read;
+                }
             }
 
             return null;
