@@ -519,6 +519,7 @@
   "diag.runtime.rebind_no_global": "无法重新绑定 #DIM REF '{0}'：全局变量槽位 {1} ('{2}') 不存在。",
   "diag.runtime.rebind_frame": "无法重新绑定 #DIM REF '{0}'：帧序号 {1} 超出范围。",
   "diag.runtime.rebind_local": "无法重新绑定 #DIM REF '{0}'：局部槽位 {1} 超出范围。",
+  "diag.runtime.rebind_range": "无法重新绑定 #DIM REF '{0}'：存档中的大小与数组不符。",
   "diag.runtime.rebind_no_store_character": "没有变量存储，无法重新绑定角色引用 '{0}'。",
   "diag.runtime.rebind_no_character_slot": "无法重新绑定 #DIM REF '{0}'：角色变量槽位 {1} ('{2}') 不存在。",
   "diag.runtime.rebind_character_index": "无法重新绑定 #DIM REF '{0}'：角色编号 {1} 超出范围。",

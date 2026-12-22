@@ -519,6 +519,7 @@
   "diag.runtime.rebind_no_global": "Cannot rebind #DIM REF '{0}': target global slot {1} ('{2}') does not exist.",
   "diag.runtime.rebind_frame": "Cannot rebind #DIM REF '{0}': frame index {1} out of bounds.",
   "diag.runtime.rebind_local": "Cannot rebind #DIM REF '{0}': local slot {1} out of bounds.",
+  "diag.runtime.rebind_range": "Cannot rebind #DIM REF '{0}': the saved size does not fit its array.",
   "diag.runtime.rebind_no_store_character": "Cannot rebind character reference '{0}' without a VariableStore.",
   "diag.runtime.rebind_no_character_slot": "Cannot rebind #DIM REF '{0}': character slot {1} ('{2}') does not exist.",
   "diag.runtime.rebind_character_index": "Cannot rebind #DIM REF '{0}': character index {1} out of bounds.",

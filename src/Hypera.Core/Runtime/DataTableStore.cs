@@ -168,6 +168,23 @@ public sealed class DataTableStore
         return "string";
     }
 
+    /// <summary>Takes over a table that <paramref name="other"/> has read.</summary>
+    internal void Adopt(string tableName, DataTableStore other)
+    {
+        if (!other._tables.Remove(tableName, out DataTable? table))
+        {
+            return;
+        }
+
+        if (_tables.Remove(tableName, out DataTable? old))
+        {
+            old.Dispose();
+        }
+
+        _tables[tableName] = table;
+        _lastRowId = Math.Max(_lastRowId, other._lastRowId);
+    }
+
     public void RegisterVarExt(string name, bool isSavedata, bool isGlobal, bool isStatic = false)
     {
         if (isSavedata)

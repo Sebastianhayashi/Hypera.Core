@@ -519,6 +519,7 @@
   "diag.runtime.rebind_no_global": "#DIM REF '{0}' を結び直せません: グローバル変数のスロット {1} ('{2}') がありません。",
   "diag.runtime.rebind_frame": "#DIM REF '{0}' を結び直せません: フレーム番号 {1} が範囲外です。",
   "diag.runtime.rebind_local": "#DIM REF '{0}' を結び直せません: ローカルスロット {1} が範囲外です。",
+  "diag.runtime.rebind_range": "#DIM REF '{0}' を結び直せません: 保存されたサイズが配列に合いません。",
   "diag.runtime.rebind_no_store_character": "変数ストアがないためキャラクター参照 '{0}' を結び直せません。",
   "diag.runtime.rebind_no_character_slot": "#DIM REF '{0}' を結び直せません: キャラクター変数のスロット {1} ('{2}') がありません。",
   "diag.runtime.rebind_character_index": "#DIM REF '{0}' を結び直せません: キャラクター番号 {1} が範囲外です。",
