@@ -96,7 +96,7 @@ public static class PluginSelection
         return new(
             [.. plugins.OrderBy(static c => c.IsShipped)],
             leftOut.ToImmutable(),
-            new PluginSettings([.. entries]));
+            settings with { Entries = [.. entries] });
     }
 
     private static bool ComesBefore(PluginPackage first, PluginPackage second) =>
