@@ -120,11 +120,7 @@ public sealed class ReplayPlayer : IDisposable
                 ReplayDivergenceKind.PluginMismatch,
                 EventIndex: 0,
                 InputIndex: 0,
-                Message: HyperaLocalizer.Default.Format(
-                    "diag.replay_plugin_mismatch",
-                    cultureCode: null,
-                    "This replay was recorded with other plugins. {0}",
-                    difference));
+                Message: EngineText.Of("diag.replay_plugin_mismatch", difference));
             LastDivergence = div;
             return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
         }
