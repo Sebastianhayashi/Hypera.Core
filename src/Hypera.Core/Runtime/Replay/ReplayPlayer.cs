@@ -96,43 +96,22 @@ public sealed class ReplayPlayer : IDisposable
             throw new InvalidOperationException(EngineText.Of("diag.runtime.replay_init_detached"));
         }
 
-        // Made first, so that the checks look at the engine that will play.
-        if (_tape.InitialSnapshotBytes.Length == 0 && cleanEngineFactory is not null)
+        // The engine given is checked before the factory is asked, so that a refused replay leaves the host as it was.
+        ReplayDivergence? refused = CheckEngine();
+        if (refused is null && _tape.InitialSnapshotBytes.Length == 0 && cleanEngineFactory is not null)
         {
             RestoreOriginalEngineSettings();
             _engine = cleanEngineFactory(_tape.Header.InitialRandomSeed, _replayingBoundary);
             _originalBoundary = SystemNondeterministicBoundary.Default;
             _originalEnvironment = _engine.HostEnvironment;
             _originalMaxUndoSteps = _engine.MaxUndoSteps;
+            refused = CheckEngine();
         }
 
-        string actualFingerprint = _engine.ComputeModuleFingerprint();
-        if (!_options.AllowFingerprintMismatch &&
-            !string.IsNullOrWhiteSpace(_tape.Header.ModuleFingerprint) &&
-            !string.Equals(actualFingerprint, _tape.Header.ModuleFingerprint, StringComparison.OrdinalIgnoreCase))
+        if (refused is not null)
         {
-            var div = new ReplayDivergence(
-                ReplayDivergenceKind.FingerprintMismatch,
-                EventIndex: 0,
-                InputIndex: 0,
-                Message: $"Replay module fingerprint mismatch: tape expects '{_tape.Header.ModuleFingerprint}', loaded engine has '{actualFingerprint}'.",
-                Expected: _tape.Header.ModuleFingerprint,
-                Actual: actualFingerprint);
-            LastDivergence = div;
-            return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
-        }
-
-        if (!_options.AllowPluginMismatch &&
-            _tape.Header.Plugins is { } recorded &&
-            PluginStamp.DescribeDifference(recorded, PluginStamp.Of(_engine.Module)) is { } difference)
-        {
-            var div = new ReplayDivergence(
-                ReplayDivergenceKind.PluginMismatch,
-                EventIndex: 0,
-                InputIndex: 0,
-                Message: EngineText.Of("diag.replay_plugin_mismatch", difference));
-            LastDivergence = div;
-            return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
+            LastDivergence = refused;
+            return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, refused);
         }
 
         _eventCursor = 0;
@@ -192,6 +171,37 @@ public sealed class ReplayPlayer : IDisposable
 
         _initialized = true;
         return AdvanceUntilInputOrStop();
+    }
+
+    /// <summary>Why the current engine cannot play the tape: it runs another game or other plugins.</summary>
+    private ReplayDivergence? CheckEngine()
+    {
+        string actualFingerprint = _engine.ComputeModuleFingerprint();
+        if (!_options.AllowFingerprintMismatch &&
+            !string.IsNullOrWhiteSpace(_tape.Header.ModuleFingerprint) &&
+            !string.Equals(actualFingerprint, _tape.Header.ModuleFingerprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return new ReplayDivergence(
+                ReplayDivergenceKind.FingerprintMismatch,
+                EventIndex: 0,
+                InputIndex: 0,
+                Message: $"Replay module fingerprint mismatch: tape expects '{_tape.Header.ModuleFingerprint}', loaded engine has '{actualFingerprint}'.",
+                Expected: _tape.Header.ModuleFingerprint,
+                Actual: actualFingerprint);
+        }
+
+        if (!_options.AllowPluginMismatch &&
+            _tape.Header.Plugins is { } recorded &&
+            PluginStamp.DescribeDifference(recorded, PluginStamp.Of(_engine.Module)) is { } difference)
+        {
+            return new ReplayDivergence(
+                ReplayDivergenceKind.PluginMismatch,
+                EventIndex: 0,
+                InputIndex: 0,
+                Message: EngineText.Of("diag.replay_plugin_mismatch", difference));
+        }
+
+        return null;
     }
 
     private string DescribeInitialSnapshotFailure(SaveStateRestoreResult restore)
