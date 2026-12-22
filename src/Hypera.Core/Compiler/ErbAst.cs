@@ -178,6 +178,9 @@ public sealed class ResolvedVariable
     /// </summary>
     public bool IsSetByGame { get; init; }
 
+    /// <summary>One of the engine's own variables, not one that the game declared.</summary>
+    public bool IsEngineBuiltin { get; init; }
+
     /// <summary>
     /// True if this dynamic scalar local is promoted directly to a <see cref="Runtime.CallFrame"/> register.
     /// </summary>
@@ -219,7 +222,8 @@ public sealed class ResolvedVariable
             IsGlobal,
             IsConst,
             DefaultIntValues,
-            DefaultStrValues);
+            DefaultStrValues,
+            IsGameDefined: !IsEngineBuiltin);
 }
 
 /// <summary>
@@ -238,7 +242,8 @@ public sealed record DeferredRuntimeInitTokens(
 public sealed record DefineMacroSymbol(
     string Name,
     ImmutableArray<ErbToken> ReplacementTokens,
-    SourceSpan DeclarationSpan);
+    SourceSpan DeclarationSpan,
+    string Body = "");
 
 /// <summary>
 /// Represents a <c>#FUNCTION</c> / <c>#FUNCTIONS</c> function reference variable declared in <c>.ERH</c>.

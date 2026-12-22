@@ -12,6 +12,7 @@ public enum BytecodeIncompatibility
     VersionTooNew,
     MissingFeature,
     UnknownRequiredSection,
+    UnknownHeaderFlags,
 }
 
 /// <summary>
@@ -44,6 +45,7 @@ public sealed class BytecodeCompatibilityException : Exception
             BytecodeIncompatibility.VersionTooOld => "diag.heb.version_too_old",
             BytecodeIncompatibility.VersionTooNew => "diag.heb.version_too_new",
             BytecodeIncompatibility.MissingFeature => "diag.heb.missing_feature",
+            BytecodeIncompatibility.UnknownHeaderFlags => "diag.heb.unknown_flags",
             _ => "diag.heb.unknown_section",
         };
 
@@ -84,6 +86,16 @@ public sealed class BytecodeCompatibilityException : Exception
             version,
             tag,
             $"This .heb file needs the section '{tag}', which this Hypera cannot read. A newer Hypera is required.");
+
+    internal static InvalidDataException ForHeaderFlags(ushort version, ushort flags)
+    {
+        string hex = flags.ToString("X4", System.Globalization.CultureInfo.InvariantCulture);
+        return Wrap(
+            BytecodeIncompatibility.UnknownHeaderFlags,
+            version,
+            hex,
+            $"This .heb file sets header flags 0x{hex} that this Hypera does not know. A newer Hypera is required.");
+    }
 
     private static InvalidDataException Wrap(BytecodeIncompatibility reason, ushort version, string? name, string message) =>
         new(message, new BytecodeCompatibilityException(reason, version, name, message));

@@ -323,6 +323,7 @@ public sealed partial class ErhCompiler
         }
 
         // Tokenize macro body WITHOUT expanding nested macros yet (expansion happens recursively with guard at use site!)
+        int bodyStart = pos;
         ImmutableArray<ErbToken> bodyTokens = _lexer.TokenizeSlice(
             line.Text,
             ref pos,
@@ -334,7 +335,11 @@ public sealed partial class ErhCompiler
             LexModeFlags.AllowAssignment | LexModeFlags.DisableMacroExpansion,
             stopChar: '\0');
 
-        _symbols.TryAddMacro(new DefineMacroSymbol(macroName, bodyTokens, macroSpan), line.FilePath, diagnostics);
+        // Ends at the last token: a trailing ";#;" comment would come alive in the run-time lexer, which is in debug mode.
+        string body = bodyTokens.IsEmpty
+            ? string.Empty
+            : line.Text[bodyStart..Math.Min(line.Text.Length, bodyTokens[^1].Span.EndColumn - line.StartColumn + 1)];
+        _symbols.TryAddMacro(new DefineMacroSymbol(macroName, bodyTokens, macroSpan, body), line.FilePath, diagnostics);
     }
 
     private void ParseSharpFunctionRef(PreprocessedLine line, int pos, VariableValueKind returnKind, DiagnosticBag diagnostics)

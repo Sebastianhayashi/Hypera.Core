@@ -89,6 +89,9 @@ public sealed partial class ErbProjectCompiler
         return compiler.CompileProject(vfs, throwOnError: true).Module;
     }
 
+    /// <summary>Only tests set this, to run their games from the <c>.heb</c> file instead of from the compiler's memory.</summary>
+    internal static AsyncLocal<Func<CompilationResult, CompilerExternalContext, CompilationResult>?> ThroughFile { get; } = new();
+
     /// <summary>
     /// Runs the 4-pass static compilation pipeline on <paramref name="vfs"/>.
     /// </summary>
@@ -341,6 +344,7 @@ public sealed partial class ErbProjectCompiler
         ImmutableArray<EventFunctionGroup> eventGroups = symbols.BuildEventGroups();
         ImmutableArray<VariableSlotDescriptor> staticVars = [.. symbols.StaticVariables.Select(static v => v.ToDescriptor())];
         ImmutableArray<string> definedMacros = [.. symbols.Macros.Keys];
+        ImmutableArray<string> definedMacroBodies = [.. symbols.Macros.Values.Select(static m => m.Body)];
 
         BytecodeModule module = BytecodePostLinkOptimizer.BuildOptimizedModule(
             _options,
@@ -358,9 +362,11 @@ public sealed partial class ErbProjectCompiler
             denseJumpTables,
             sparseJumpTables,
             strJumpTables,
-            [.. symbols.Extensions.Select(d => new ExtensionImport(d.Signature, moduleBuilder.UsedExtensions.Contains(d.Index), d.IsForm))]);
+            [.. symbols.Extensions.Select(d => new ExtensionImport(d.Signature, moduleBuilder.UsedExtensions.Contains(d.Index), d.IsForm))],
+            definedMacroBodies: definedMacroBodies);
 
-        return new CompilationResult(module, symbols, diagnostics.ToImmutableArray());
+        var result = new CompilationResult(module, symbols, diagnostics.ToImmutableArray());
+        return ThroughFile.Value is { } throughFile ? throughFile(result, external) : result;
     }
 
     private sealed class ParsedFunctionUnit(

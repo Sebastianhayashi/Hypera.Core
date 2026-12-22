@@ -38,7 +38,7 @@ public static class SaveStateGameIdentity
     internal static string HashSerialized(BytecodeModule module)
     {
         using var shaStream = new Sha256WriteStream();
-        BytecodeSerializer.Serialize(module, shaStream);
+        BytecodeSerializer.SerializeUnchecked(module, shaStream);
         return shaStream.CompleteHexLower();
     }
 

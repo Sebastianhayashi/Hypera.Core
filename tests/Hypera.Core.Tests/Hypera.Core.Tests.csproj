@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\frozen-enum-numbers.txt" LogicalName="frozen-enum-numbers.txt" />
+    <EmbeddedResource Include="Fixtures\frozen-defaults.txt" LogicalName="frozen-defaults.txt" />
     <None Include="Fixtures\HebCorpus\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

@@ -370,6 +370,7 @@ public sealed partial class VariableStore
             BuiltinCalcKind.IntMax => long.MaxValue,
             BuiltinCalcKind.IntMin => long.MinValue,
             BuiltinCalcKind.EnvPlugins => EnvironmentProvider?.Invoke().PluginsAllowed == true ? 1L : 0L,
+            BuiltinCalcKind.EnvNetwork => EnvironmentProvider?.Invoke().NetworkAllowed == true ? 1L : 0L,
             BuiltinCalcKind.Line => CurrentLineProvider?.Invoke() ?? 0L,
             BuiltinCalcKind.LastLoadNo => LastLoadNo,
             BuiltinCalcKind.LastLoadVersion => LastLoadVersion,
@@ -471,6 +472,7 @@ public sealed partial class VariableStore
             "GAMEBASE_NOITEM" => BuiltinCalcKind.GameBaseNoItem,
             "HPR_ENV_HOST" => BuiltinCalcKind.EnvHost,
             "HPR_ENV_PLUGINS" => BuiltinCalcKind.EnvPlugins,
+            "HPR_ENV_NETWORK" => BuiltinCalcKind.EnvNetwork,
             _ => BuiltinCalcKind.None,
         };
 

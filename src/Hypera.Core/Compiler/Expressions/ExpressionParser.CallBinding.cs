@@ -26,7 +26,10 @@ public sealed partial class ExpressionParser
         BuiltinMethodCatalog.TryGet(name, ignoreFuncCase, _symbols.Options.SkiaRealNumericProfile, out BuiltinMethodSpec? builtinSpec);
 
         // Priority: when AllowFunctionOverloading is true, user #FUNCTION/#FUNCTIONS overrides built-in method!
-        if (_symbols.Options.AllowFunctionOverloading && userFn is { IsMethod: true })
+        // In text read at run time, a name of the game also wins over a method that is newer than the game.
+        if (userFn is { IsMethod: true }
+            && (_symbols.Options.AllowFunctionOverloading
+                || (builtinSpec is not null && MethodIsNewerThanGame?.Invoke(builtinSpec.Kind) == true)))
         {
             return BindUserMethodCall(userFn, rawArgs, callSpan, ref ctx);
         }
