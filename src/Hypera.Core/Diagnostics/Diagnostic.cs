@@ -164,6 +164,23 @@ public sealed class DiagnosticBag
         string? messageKey = null) =>
         Add(new Diagnostic(code, DiagnosticSeverity.Info, message, span, filePath, rawLineText, arguments, messageKey));
 
+    /// <summary>Whether a diagnostic added at <paramref name="startIndex"/> or later matches.</summary>
+    internal bool AnyFrom(int startIndex, Func<Diagnostic, bool> predicate)
+    {
+        lock (_sync)
+        {
+            for (int i = startIndex; i < _items.Count; i++)
+            {
+                if (predicate(_items[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public ImmutableArray<Diagnostic> ToImmutableArray()
     {
         lock (_sync)

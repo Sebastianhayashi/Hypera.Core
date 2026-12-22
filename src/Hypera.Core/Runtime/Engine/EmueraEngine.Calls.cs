@@ -334,6 +334,15 @@ public sealed partial class EmueraEngine
                 ?? new KeyNotFoundException(EngineText.Of("diag.runtime.function_not_found", targetName));
         }
 
+        // The game has the function, so going on without a word would leave the plugin's author guessing.
+        if (caller.Owner is not null
+            && _functionsByName.TryGetValue(targetName, out int closed)
+            && IsClosedTo(caller.Owner, Module.Functions[closed]))
+        {
+            string name = Module.Functions[closed].Name;
+            RecordDiagnostic("PLUGIN", EngineText.Of("diag.runtime.try_not_opened", name), dedupeKey: "PLUGIN:try:" + name);
+        }
+
         if (caller.ActiveCatchTargetPc is int catchPc)
         {
             caller.ProgramCounter = catchPc;

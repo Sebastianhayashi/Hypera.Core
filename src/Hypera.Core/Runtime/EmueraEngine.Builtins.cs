@@ -140,7 +140,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public bool TryEvaluateDebugExpression(string expression, out string formattedResult)
     {
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         using EvaluationScope evaluation = Evaluating();
         formattedResult = string.Empty;
         if (string.IsNullOrWhiteSpace(expression))

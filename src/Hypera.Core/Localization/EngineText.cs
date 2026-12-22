@@ -1,4 +1,7 @@
+using System.Collections.Immutable;
 using System.Globalization;
+using Hypera.Bytecode;
+using Hypera.Plugins;
 
 namespace Hypera.Localization;
 
@@ -15,18 +18,40 @@ internal static class EngineText
     [ThreadStatic]
     private static int _depth;
 
+    [ThreadStatic]
+    private static ImmutableArray<PluginUnit> _plugins;
+
     /// <summary>Whether a running engine is what speaks on this thread.</summary>
     public static bool IsRunning => _depth > 0;
 
     /// <summary>Null stands for the default of the program, <see cref="HyperaLocalizer.CurrentLocale"/>.</summary>
     public static string? Language => _language;
 
-    public static Scope Use(string? language)
+    /// <param name="module">The code that runs, for the plugins whose names it holds.</param>
+    public static Scope Use(string? language, BytecodeModule? module = null)
     {
-        var scope = new Scope(_language);
+        var scope = new Scope(_language, _plugins);
         _language = language;
+        _plugins = module?.Linked?.Units ?? (_depth > 0 ? _plugins : default);
         _depth++;
         return scope;
+    }
+
+    /// <summary>
+    /// A text as a person reads it. A linked module stores what a plugin owns with the plugin's id, as in
+    /// <c>id!NAME</c> or <c>ARG@id!NAME</c>, and that is not what the script calls it.
+    /// </summary>
+    public static string Shown(string text)
+    {
+        if (!_plugins.IsDefaultOrEmpty && text.Contains('!', StringComparison.Ordinal))
+        {
+            foreach (PluginUnit plugin in _plugins)
+            {
+                text = text.Replace(plugin.LinkedName(string.Empty), string.Empty, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return text;
     }
 
     public static string Of(string key, params ReadOnlySpan<object?> args)
@@ -34,17 +59,18 @@ internal static class EngineText
         var texts = new string[args.Length];
         for (int i = 0; i < args.Length; i++)
         {
-            texts[i] = Convert.ToString(args[i], CultureInfo.InvariantCulture) ?? string.Empty;
+            texts[i] = Shown(Convert.ToString(args[i], CultureInfo.InvariantCulture) ?? string.Empty);
         }
 
         return HyperaLocalizer.Default.Format(key, _language, fallbackTemplate: null, texts);
     }
 
-    internal readonly ref struct Scope(string? previous)
+    internal readonly ref struct Scope(string? previous, ImmutableArray<PluginUnit> previousPlugins)
     {
         public void Dispose()
         {
             _language = previous;
+            _plugins = previousPlugins;
             _depth--;
         }
     }
