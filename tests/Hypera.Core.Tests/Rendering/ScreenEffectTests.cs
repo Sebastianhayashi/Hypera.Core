@@ -56,7 +56,11 @@ public sealed class ScreenEffectTests
 
     private static SKBitmap Render(EmueraEngine engine, long nowMs = 0)
     {
-        ConsoleScene scene = engine.ConsoleBuffer.CaptureScene(elapsedAnimationMs: nowMs);
+        return Render(engine, engine.ConsoleBuffer.CaptureScene(elapsedAnimationMs: nowMs));
+    }
+
+    private static SKBitmap Render(EmueraEngine engine, ConsoleScene scene)
+    {
         int width = scene.Viewport.LogicalWidth;
         int height = scene.Viewport.LogicalHeight;
         var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
@@ -405,6 +409,77 @@ public sealed class ScreenEffectTests
     }
 
     [Fact]
+    public void TextBackground_NeverCoversTheLettersPrintedBeforeIt()
+    {
+        const string body = "FONTSTYLE 3\nPRINT bold\nSETCOLOR 0xFFFF00\nFONTSTYLE 0\nPRINTL  next\nINPUT";
+        using EmueraEngine plainEngine = Run(body);
+        using SKBitmap plain = Render(plainEngine);
+        using EmueraEngine engine = Run("HPR_TEXT_BGCOLOR 0x0000FF, 255\n" + body);
+        using SKBitmap decorated = Render(engine);
+
+        AssertKept(plain, decorated, new SKColor(0xC0, 0xC0, 0xC0));
+    }
+
+    [Theory]
+    [InlineData("HTML_PRINT \"<div rect='0,0,300,100'>gggg</div>\"", 0xFFFFFF00u)]
+    [InlineData("HTML_PRINT \"<img src='G' height='200' width='400'>\"", 0xFF00FF00u)]
+    public void TextOutline_DoesNotPaintOverAPictureOrBoxOfALaterLine(string later, uint color)
+    {
+        string body = "GCREATE 5, 4, 4\nGCLEAR 5, 0xFF00FF00\nSPRITECREATE \"G\", 5\nSETCOLOR 0xFFFF00\n" +
+                      "PRINTL Ayg dqb\n" + later + "\nINPUT";
+        using EmueraEngine plainEngine = Run(body);
+        using SKBitmap plain = Render(plainEngine);
+        using EmueraEngine engine = Run("HPR_TEXT_OUTLINE 0xFF0000, 16\n" + body);
+        using SKBitmap decorated = Render(engine);
+
+        AssertKept(plain, decorated, new SKColor(color));
+    }
+
+    [Fact]
+    public void TextEffects_KeepTheHoveredButtonAndTheTooltipReadable()
+    {
+        const string body = "SETCOLOR 0x00FFFF\nPRINTL [1] gggg\nPRINTL [2] jjjj\nPRINTL [3] dddd\nINPUT";
+
+        SKBitmap Hovered(string effect)
+        {
+            using EmueraEngine engine = Run(effect + body);
+            ConsoleScene scene = engine.ConsoleBuffer.CaptureScene();
+            var buttons = scene.VisibleLines.SelectMany(l => l.Parts).Where(p => p.Button is not null).ToList();
+            scene = scene with
+            {
+                HoveredButton = buttons[1].Button,
+                Tooltip = scene.Tooltip with { ActiveText = "tooltip", AnchorX = 0, AnchorY = 0, ForeColorRgba = 0x00FF00FFu },
+            };
+            return Render(engine, scene);
+        }
+
+        using SKBitmap plain = Hovered("");
+        using SKBitmap decorated = Hovered("HPR_TEXT_OUTLINE 0xFF0000, 8\nHPR_TEXT_BGCOLOR 0x0000FF, 255\n");
+
+        AssertKept(plain, decorated, SKColors.Aqua);
+        AssertKept(plain, decorated, SKColors.Yellow);
+        AssertKept(plain, decorated, SKColors.Lime);
+    }
+
+    [Theory]
+    [InlineData(2, 0)]
+    [InlineData(0, 2)]
+    public void HtmlPrintWithoutNewLine_TextAfterADivFollowsTheEffectAtThatTime(int atOpen, int atClose)
+    {
+        using EmueraEngine engine = Run("INPUT");
+        VirtualConsoleBuffer console = engine.ConsoleBuffer;
+        console.SetTextOutline(0xFF0000, atOpen);
+        console.HtmlPrint("<div rect='0,0,200,50'>XY", noNewLine: true);
+        console.SetTextOutline(0xFF0000, atClose);
+        console.HtmlPrint("AB</div>CD", noNewLine: true);
+        console.Print("EF");
+        console.NewLine();
+
+        Assert.Equal(atClose, TextParts(engine).Single(p => p.Text == "CD").OutlineWidth);
+        Assert.Equal(atClose, TextParts(engine).Single(p => p.Text == "EF").OutlineWidth);
+    }
+
+    [Fact]
     public void TextOutline_StaysUnderAPictureDrawnLaterAndOverAPictureDrawnEarlier()
     {
         const string image = "GCREATE 5, 4, 4\nGCLEAR 5, 0xFF00FF00\nSPRITECREATE \"G\", 5\n";
@@ -524,6 +599,12 @@ public sealed class ScreenEffectTests
 
         Assert.Equal(2, TextParts(target).Single(p => p.Text == "AB").OutlineWidth);
         Assert.Equal("AB", target.ConsoleBuffer.HtmlPopPrintingStr());
+
+        source.ConsoleBuffer.NewLine();
+        using EngineSaveState committed = source.CaptureSaveState();
+        Assert.True(target.ImportSaveState(SaveStateCodec.Serialize(committed)).Succeeded);
+        Assert.Equal(2, TextParts(target).Single(p => p.Text == "AB").OutlineWidth);
+        Assert.Equal("AB", target.ConsoleBuffer.HtmlGetPrintedStr());
     }
 
     [Fact]

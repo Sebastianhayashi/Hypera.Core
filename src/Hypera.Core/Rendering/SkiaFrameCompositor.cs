@@ -525,9 +525,10 @@ public sealed class SkiaFrameCompositor : IDisposable
 
     /// <summary>
     /// Paints the parts of one layer in the order they are added. An outline or a text background reaches
-    /// over neighbouring text, so while one is pending the text is collected and painted as all backgrounds,
-    /// then all outlines, then all letters. A picture, shape or box is painted in between only where it
-    /// touches collected text; elsewhere the order between the two cannot be seen.
+    /// over neighbouring text, so while one is pending the letters are held back until the backgrounds and
+    /// outlines of the later text are painted. A picture, shape or box keeps its place in the order: the
+    /// backgrounds and outlines collected before it are painted first, and if it touches collected text the
+    /// letters are painted before it too.
     /// </summary>
     private sealed class PaintBatch(
         SkiaFrameCompositor owner,
@@ -538,6 +539,7 @@ public sealed class SkiaFrameCompositor : IDisposable
     {
         private readonly List<(ConsoleRenderPart Part, float LineTopY, float OriginX)> _text = [];
         private bool _decorated;
+        private int _underlaid;
 
         public void Add(ConsoleRenderPart part, float lineTopY, float originOffsetX)
         {
@@ -552,9 +554,16 @@ public sealed class SkiaFrameCompositor : IDisposable
                 return;
             }
 
-            if (_text.Count > 0 && part.Kind != ConsolePartKind.SpaceShape && (!_decorated || Touches(part, lineTopY, originOffsetX)))
+            if (_text.Count > 0 && part.Kind != ConsolePartKind.SpaceShape)
             {
-                Flush();
+                if (!_decorated || Touches(part, lineTopY, originOffsetX))
+                {
+                    Flush();
+                }
+                else
+                {
+                    PaintUnderlay();
+                }
             }
 
             owner.DrawPart(canvas, part, lineTopY, originOffsetX, scene, graphics, sprites);
@@ -571,19 +580,7 @@ public sealed class SkiaFrameCompositor : IDisposable
             }
             else
             {
-                foreach (var (part, lineTopY, originX) in _text)
-                {
-                    DrawTextBackground(canvas, part, lineTopY, originX, IsHovered(part));
-                }
-
-                foreach (var (part, lineTopY, originX) in _text)
-                {
-                    if (part.OutlineWidth > 0)
-                    {
-                        owner.DrawTextGlyphs(canvas, part, lineTopY, originX, IsHovered(part), part.OutlineWidth, fill: false);
-                    }
-                }
-
+                PaintUnderlay();
                 foreach (var (part, lineTopY, originX) in _text)
                 {
                     owner.DrawTextGlyphs(canvas, part, lineTopY, originX, IsHovered(part), outlineWidth: 0f);
@@ -592,6 +589,28 @@ public sealed class SkiaFrameCompositor : IDisposable
 
             _text.Clear();
             _decorated = false;
+            _underlaid = 0;
+        }
+
+        // Backgrounds, then outlines, of the text that does not have them yet.
+        private void PaintUnderlay()
+        {
+            for (int i = _underlaid; i < _text.Count; i++)
+            {
+                var (part, lineTopY, originX) = _text[i];
+                DrawTextBackground(canvas, part, lineTopY, originX, IsHovered(part));
+            }
+
+            for (int i = _underlaid; i < _text.Count; i++)
+            {
+                var (part, lineTopY, originX) = _text[i];
+                if (part.OutlineWidth > 0)
+                {
+                    owner.DrawTextGlyphs(canvas, part, lineTopY, originX, IsHovered(part), part.OutlineWidth, fill: false);
+                }
+            }
+
+            _underlaid = _text.Count;
         }
 
         private bool IsHovered(ConsoleRenderPart part) =>

@@ -318,6 +318,16 @@ public static partial class HtmlPrintEngine
                                     clearButtonNoTooltip: clearButtonStack.Count > 0 && clearButtonStack.Peek());
                                 currentParts.Add(divPart);
                             }
+
+                            // The div's content took its effect markers with it; the text after the div
+                            // still follows the last of them.
+                            int marker = innerHtml.LastIndexOf(EffectMarkerPrefix, StringComparison.Ordinal);
+                            if (marker >= 0)
+                            {
+                                string last = innerHtml[marker..(innerHtml.IndexOf('>', marker) + 1)];
+                                ParseTagHeader(last, out _, out _, out _, out Dictionary<string, string> effects);
+                                ambient = ReadTextEffect(effects, default).Over(default);
+                            }
                         }
 
                         break;
