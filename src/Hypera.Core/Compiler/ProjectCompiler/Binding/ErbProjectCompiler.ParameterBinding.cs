@@ -181,11 +181,8 @@ public sealed partial class ErbProjectCompiler
                     {
                         if (parenDepth == 0)
                         {
-                            if (parenthesized)
-                            {
-                                stream.Advance();
-                            }
-
+                            // Consumed also without an opening bracket, or the list would be read here for ever.
+                            stream.Advance();
                             break;
                         }
 
