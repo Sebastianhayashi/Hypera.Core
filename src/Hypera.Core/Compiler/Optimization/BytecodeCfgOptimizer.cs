@@ -3293,6 +3293,7 @@ internal static class BytecodeCfgOptimizer
                 break;
 
             case OpCode.LoadIntImm:
+            case OpCode.LoadByRefTarget:
             case OpCode.LoadIntConst:
             case OpCode.LoadStaticInt:
             case OpCode.LoadStaticInt1DImm:

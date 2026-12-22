@@ -8,11 +8,10 @@ namespace Hypera.Core.Tests;
 
 public sealed class UnimplementedOpCodeTests
 {
-    [Theory]
-    [InlineData(OpCode.CallExtension)]
-    [InlineData(OpCode.LoadByRefTarget)]
-    public void Run_ReservedOpCode_FaultsWithNotSupported(OpCode op)
+    [Fact]
+    public void Run_CallExtension_FaultsWithNotSupported()
     {
+        const OpCode op = OpCode.CallExtension;
         var module = new BytecodeModule
         {
             Header = BytecodeModuleHeader.Create(2, 1, 0, 0, 0),

@@ -180,7 +180,16 @@ public static partial class BytecodeVerifier
                     return CheckInt(insn.A, "A") && CheckIntConst(insn.Immediate);
 
                 case OpCode.LoadByRefTarget:
-                    return CheckInt(insn.A, "A");
+                {
+                    var (slotId, origin, _) = BytecodeAbi.UnpackByRefTarget(insn.WideImmediate);
+                    if (origin > VariableSlotOrigin.RefPassthrough)
+                    {
+                        localError = $"Function '{fn.Name}' PC {pc} (LoadByRefTarget): unsupported VariableSlotOrigin {(ushort)origin}.";
+                        return false;
+                    }
+
+                    return CheckInt(insn.A, "A") && (origin != VariableSlotOrigin.ModuleStatic || CheckStaticSlot(slotId));
+                }
 
                 // The operand layout of CallExtension is not defined yet, so there is nothing to check.
                 case OpCode.CallExtension:
