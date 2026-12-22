@@ -314,13 +314,13 @@ internal static class SaveStateCallStackMapper
 
                 if (ls.BoundRefTarget is not { } target)
                 {
-                    error = $"Frame {f} ('{frames[f].FunctionName}') bound reference '{ls.Name}' is missing its BoundRefTarget descriptor.";
+                    error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') bound reference '{EngineText.Shown(ls.Name)}' is missing its BoundRefTarget descriptor.";
                     return false;
                 }
 
                 if (ls.Offset < 0 || ls.Dim0 < 0 || ls.Dim1 < 0 || ls.Dim2 < 0)
                 {
-                    error = $"Frame {f} ('{frames[f].FunctionName}') bound reference '{ls.Name}' has negative dimensions or offset.";
+                    error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') bound reference '{EngineText.Shown(ls.Name)}' has negative dimensions or offset.";
                     return false;
                 }
 
@@ -332,7 +332,7 @@ internal static class SaveStateCallStackMapper
                     case BoundRefTargetKind.GlobalSlot:
                         if (vars is null || !vars.CanResolveGlobalRefTarget(target.SlotName, ls.ValueKind, incomingVariables))
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' references missing or incompatible global slot {target.SlotId} ('{target.SlotName}').";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references missing or incompatible global slot {target.SlotId} ('{EngineText.Shown(target.SlotName)}').";
                             return false;
                         }
 
@@ -341,33 +341,33 @@ internal static class SaveStateCallStackMapper
                     case BoundRefTargetKind.FrameLocalSlot:
                         if ((uint)target.FrameIndex >= (uint)frames.Length)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' references out-of-range frame index {target.FrameIndex}.";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references out-of-range frame index {target.FrameIndex}.";
                             return false;
                         }
 
                         FrameLocalSaveState[] targetLocals = frames[target.FrameIndex].LocalSlots;
                         if ((uint)target.LocalSlotIndex >= (uint)targetLocals.Length)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' references out-of-range local slot {target.LocalSlotIndex}.";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references out-of-range local slot {target.LocalSlotIndex}.";
                             return false;
                         }
 
                         FrameLocalSaveState owner = targetLocals[target.LocalSlotIndex];
                         if (owner.Scope == VariableScopeKind.Reference)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' cannot target non-owning reference local '{owner.Name}'.";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' cannot target non-owning reference local '{EngineText.Shown(owner.Name)}'.";
                             return false;
                         }
 
                         if (ls.ValueKind != VariableValueKind.Str && owner.IntArray is null)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' expects numeric array on frame local '{owner.Name}'.";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' expects numeric array on frame local '{EngineText.Shown(owner.Name)}'.";
                             return false;
                         }
 
                         if (ls.ValueKind == VariableValueKind.Str && owner.StrArray is null)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIMS REF '{ls.Name}' expects string array on frame local '{owner.Name}'.";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIMS REF '{EngineText.Shown(ls.Name)}' expects string array on frame local '{EngineText.Shown(owner.Name)}'.";
                             return false;
                         }
 
@@ -376,13 +376,13 @@ internal static class SaveStateCallStackMapper
                     case BoundRefTargetKind.CharacterSlot:
                         if (vars is null)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' requires a VariableStore for character slot binding.";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' requires a VariableStore for character slot binding.";
                             return false;
                         }
 
                         if ((uint)target.CharacterIndex >= (uint)incomingCharacters.Characters.Length)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' references out-of-range character index {target.CharacterIndex} (roster count {incomingCharacters.Characters.Length}).";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references out-of-range character index {target.CharacterIndex} (roster count {incomingCharacters.Characters.Length}).";
                             return false;
                         }
 
@@ -401,7 +401,7 @@ internal static class SaveStateCallStackMapper
 
                         if (!schemaMatched)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' references missing character slot {target.SlotId} ('{target.SlotName}').";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references missing character slot {target.SlotId} ('{EngineText.Shown(target.SlotName)}').";
                             return false;
                         }
 
@@ -410,20 +410,20 @@ internal static class SaveStateCallStackMapper
                     case BoundRefTargetKind.DetachedInline:
                         if (ls.ValueKind != VariableValueKind.Str && target.DetachedIntArray is null)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') detached #DIM REF '{ls.Name}' is missing numeric array data.";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') detached #DIM REF '{EngineText.Shown(ls.Name)}' is missing numeric array data.";
                             return false;
                         }
 
                         if (ls.ValueKind == VariableValueKind.Str && target.DetachedStrArray is null)
                         {
-                            error = $"Frame {f} ('{frames[f].FunctionName}') detached #DIMS REF '{ls.Name}' is missing string array data.";
+                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') detached #DIMS REF '{EngineText.Shown(ls.Name)}' is missing string array data.";
                             return false;
                         }
 
                         break;
 
                     default:
-                        error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' has unsupported BoundRefTargetKind '{target.Kind}'.";
+                        error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' has unsupported BoundRefTargetKind '{target.Kind}'.";
                         return false;
                 }
             }
