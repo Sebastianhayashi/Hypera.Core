@@ -48,6 +48,11 @@ public sealed class ReplayOldTapeTests
 
         Assert.Equal(ReplayDivergenceKind.FingerprintMismatch, refused?.Kind);
         Assert.DoesNotContain("0123456789abcdef", refused!.Message);
+
+        // A seek goes to a keyframe past the start, and is refused all the same.
+        using HyperaGameHost host = Game(Script, seed: 7);
+        using var player = new ReplayPlayer(host.Engine, tape);
+        Assert.Equal(ReplayDivergenceKind.FingerprintMismatch, player.SeekToInputIndex(1).Divergence?.Kind);
     }
 
     [Fact]
