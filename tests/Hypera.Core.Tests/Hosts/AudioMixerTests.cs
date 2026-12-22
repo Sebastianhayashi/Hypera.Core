@@ -127,6 +127,66 @@ public sealed class AudioMixerTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Fade_RampsTheMixedSamplesFromTheCurrentLevelToTheTarget(bool bgm)
+    {
+        string dir = CreateTempDir();
+        try
+        {
+            float[] tone = new float[200];
+            Array.Fill(tone, 0.5f);
+            File.WriteAllBytes(Path.Combine(dir, "tone.wav"), WavPcmDecoder.EncodeStereoPcm16Wav(tone, 1000));
+
+            using var vfs = new PhysicalDirectoryVfs(dir);
+            using var mixer = new CrossPlatformAudioMixer(vfs, sampleRate: 1000);
+            if (bgm)
+            {
+                mixer.PlayBgm("tone.wav", volume: 100, loop: true);
+            }
+            else
+            {
+                mixer.PlaySoundEffect(3, "tone.wav", volume: 100, loop: true);
+            }
+
+            void Fade(int volume, int durationMs)
+            {
+                if (bgm)
+                {
+                    mixer.FadeBgmVolume(volume, durationMs);
+                }
+                else
+                {
+                    mixer.FadeSoundEffectVolume(3, volume, durationMs);
+                }
+            }
+
+            float Next(int frames)
+            {
+                float[] buffer = new float[frames * 2];
+                mixer.RenderInterleavedStereoF32(buffer);
+                return buffer[^2];
+            }
+
+            Fade(0, 100);
+            Assert.Equal(0, bgm ? mixer.GetBgmChannel().Volume : mixer.GetSoundEffectChannel(3).Volume);
+            Assert.Equal(0.25f, Next(51), 0.01f);
+
+            // A second fade starts where the first one is, not at its target.
+            Fade(100, 100);
+            Assert.Equal(0.37f, Next(51), 0.01f);
+            Assert.Equal(0.5f, Next(60), 0.01f);
+
+            Fade(20, 0);
+            Assert.Equal(0.1f, Next(1), 0.01f);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void WavPcmDecoder_DecodesMonoFloatAndResamplesToTargetRate()
     {
