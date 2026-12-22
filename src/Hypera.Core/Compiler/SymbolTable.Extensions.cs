@@ -158,13 +158,9 @@ public sealed partial class SymbolTable
         }
 
         // Case never separates an extension name from a built-in one, whatever the game's settings say.
-        if (ReservedKeywordsCaseInsensitive.Contains(name)
-            || IsFunctionLocalBuiltinName(name.ToUpperInvariant())
-            || BuiltinInstructionCatalog.TryGet(name, ignoreCase: true, _options.UseScopedVariableInstruction, out _)
-            || BuiltinMethodCatalog.TryGet(name, ignoreCase: true, _options.SkiaRealNumericProfile, out _)
-            || BuiltinVariableCatalog.TryGet(name, ignoreCase: true, _options.SkiaRealNumericProfile, out _))
+        if (BuiltinKindOf(name, declaration.IsStatement) is var (kind, what))
         {
-            diagnostics.ReportError("ERA1917", $"The extension instruction '{name}' has the name of a built-in instruction, function, variable or keyword.", declaration.Span, declaration.FilePath, null, [name]);
+            diagnostics.ReportError("ERA1917", $"'{name}' cannot be declared as an extension instruction: it is {what}.", declaration.Span, declaration.FilePath, null, [name], $"diag.ERA1917.{kind}");
             return;
         }
 
@@ -179,6 +175,30 @@ public sealed partial class SymbolTable
         }
 
         AddExtension(declaration);
+    }
+
+    /// <summary>What a built-in name is already, or null. Some names are both an instruction and a function.</summary>
+    private (string Kind, string What)? BuiltinKindOf(string name, bool asStatement)
+    {
+        bool instruction = BuiltinInstructionCatalog.TryGet(name, ignoreCase: true, _options.UseScopedVariableInstruction, out _);
+        bool function = BuiltinMethodCatalog.TryGet(name, ignoreCase: true, _options.SkiaRealNumericProfile, out _);
+        if (instruction && (asStatement || !function))
+        {
+            return ("Instruction", "already an instruction of the engine");
+        }
+
+        if (function)
+        {
+            return ("Function", "already a function of the engine");
+        }
+
+        if (IsFunctionLocalBuiltinName(name.ToUpperInvariant())
+            || BuiltinVariableCatalog.TryGet(name, ignoreCase: true, _options.SkiaRealNumericProfile, out _))
+        {
+            return ("Variable", "already a variable of the engine");
+        }
+
+        return ReservedKeywordsCaseInsensitive.Contains(name) ? ("Keyword", "a word of the language") : null;
     }
 
     /// <summary>Takes over an import table as it is; its order gives the indexes that the code uses.</summary>

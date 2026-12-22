@@ -76,4 +76,20 @@ public sealed class PluginUsabilityTests : IDisposable
 
         Assert.StartsWith("42\n", LinkerTestKit.Run(host).Replace("\r", ""), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("#HPR_INSTR DO()", "Instruction", "instruction", "命令", "指令")]
+    [InlineData("#HPR_FUNC ABS(INT a)", "Function", "function", "関数", "函数")]
+    [InlineData("#HPR_INSTR NAME()", "Variable", "variable", "変数", "变量")]
+    [InlineData("#HPR_INSTR TO()", "Keyword", "word of the language", "予約語", "关键字")]
+    public void DeclaringABuiltinName_SaysWhatTheNameAlreadyIs(string declaration, string kind, string en, string ja, string zh)
+    {
+        PluginLoadResult result = Open(Script, header: declaration + "\n");
+
+        Diagnostic error = Assert.Single(result.Problems, p => p.Code == "ERA1917");
+        Assert.EndsWith(kind, error.MessageKey, StringComparison.Ordinal);
+        Assert.Contains(en, Text(error, "en"), StringComparison.Ordinal);
+        Assert.Contains(ja, Text(error, "ja"), StringComparison.Ordinal);
+        Assert.Contains(zh, Text(error, "zh-CN"), StringComparison.Ordinal);
+    }
 }
