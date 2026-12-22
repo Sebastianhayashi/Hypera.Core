@@ -18,6 +18,9 @@ public sealed partial class GlyphMeasurer : IDisposable
     private const int MaxCachedStringLength = 512;
 
     private readonly object _sync = new();
+    private readonly object _frameGate = new();
+    private int _framesInFlight;
+    private bool _ending;
     private readonly FontRegistry _fontRegistry;
     private readonly Dictionary<IntPtr, HarfBuzzTypefaceData?> _hbCache = [];
     private readonly Dictionary<IntPtr, GlyphIdCache> _glyphIdCaches = [];
@@ -388,8 +391,46 @@ public sealed partial class GlyphMeasurer : IDisposable
         return (isCrispTileMode ? MathF.Round(topY) : topY) + offset;
     }
 
+    /// <summary>
+    /// Keeps <see cref="Dispose"/> waiting until <see cref="EndFrame"/>, so that nothing a frame reads is freed
+    /// under it. False when the measurer is disposed or about to be: then nothing may be drawn.
+    /// </summary>
+    internal bool TryBeginFrame()
+    {
+        lock (_frameGate)
+        {
+            if (_ending)
+            {
+                return false;
+            }
+
+            _framesInFlight++;
+            return true;
+        }
+    }
+
+    internal void EndFrame()
+    {
+        lock (_frameGate)
+        {
+            if (--_framesInFlight == 0)
+            {
+                Monitor.PulseAll(_frameGate);
+            }
+        }
+    }
+
     public void Dispose()
     {
+        lock (_frameGate)
+        {
+            _ending = true;
+            while (_framesInFlight > 0)
+            {
+                Monitor.Wait(_frameGate);
+            }
+        }
+
         lock (_sync)
         {
             if (_disposed)

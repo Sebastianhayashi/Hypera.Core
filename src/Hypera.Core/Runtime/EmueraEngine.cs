@@ -781,6 +781,8 @@ public sealed partial class EmueraEngine : IDisposable
         ClearUndoHistory();
         _databaseSession?.Dispose();
         _databaseSession = null;
+        // First: it waits for a host that is drawing a frame from the surfaces and sprites below.
+        Glyphs.Dispose();
         Graphics.Dispose();
         Sprites.Dispose();
         Fonts.Dispose();
