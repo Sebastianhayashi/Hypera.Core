@@ -152,7 +152,7 @@ public sealed class PluginLinkerTests : IDisposable
             PRINTFORML {SUM(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) + SUM() + SUM(100)}
             JOIN "a", "b", "c"
             MINE = 1
-            FLAG:5 = 2
+            OTHER = 2
             EXCHG MINE, OTHER
             PRINTFORML {MINE} {OTHER}
             LOCALS = \{SUM(4, SUM(5, 6))\}
@@ -160,6 +160,7 @@ public sealed class PluginLinkerTests : IDisposable
             """,
             """
             #DIM MINE
+            #DIM OTHER
             #HPR_INSTR MANY(INT a, INT b, INT c, INT d, INT e, INT f, INT g, INT h, STR s)
             #HPR_FUNC SUM(INT... n)
             #HPR_INSTR JOIN(STR... s)

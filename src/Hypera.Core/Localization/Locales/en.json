@@ -422,13 +422,13 @@
   "diag.HPX2102": "'{0}' cannot be used with this game, because the game has a function named '@{1}'.",
   "diag.HPX2103": "'{0}' cannot be used with this game, because its variable '{1}' differs from another one only by case.",
   "diag.HPX2104": "'{0}' cannot be used, because its code is damaged: {1}",
-  "plugin.report.instructions": "Instructions",
-  "plugin.report.plugins": "Plugins",
-  "plugin.report.notes": "Notes",
-  "plugin.report.none": "(none)",
-  "plugin.report.nobody": "(nobody)",
-  "plugin.report.usedBy": "{0} (for {1})",
-  "plugin.report.linked": "used",
-  "plugin.report.notNeeded": "not needed",
-  "plugin.report.leftOut": "cannot be used"
+  "diag.report.instructions": "Instructions",
+  "diag.report.plugins": "Plugins",
+  "diag.report.notes": "Notes",
+  "diag.report.none": "(none)",
+  "diag.report.nobody": "(nobody)",
+  "diag.report.usedBy": "{0} (for {1})",
+  "diag.report.linked": "used",
+  "diag.report.notNeeded": "not needed",
+  "diag.report.leftOut": "cannot be used"
 }

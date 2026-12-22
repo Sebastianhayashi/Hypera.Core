@@ -422,13 +422,13 @@
   "diag.HPX2102": "ゲームに '@{1}' という関数があるため、'{0}' はこのゲームでは使えません。",
   "diag.HPX2103": "'{0}' の変数 '{1}' は大文字と小文字の違いだけで別の変数と区別されているため、このゲームでは使えません。",
   "diag.HPX2104": "'{0}' はコードが壊れているため使えません: {1}",
-  "plugin.report.instructions": "命令",
-  "plugin.report.plugins": "プラグイン",
-  "plugin.report.notes": "メモ",
-  "plugin.report.none": "（なし）",
-  "plugin.report.nobody": "（担当なし）",
-  "plugin.report.usedBy": "{0}（{1} 用）",
-  "plugin.report.linked": "使用中",
-  "plugin.report.notNeeded": "不要",
-  "plugin.report.leftOut": "使用不可"
+  "diag.report.instructions": "命令",
+  "diag.report.plugins": "プラグイン",
+  "diag.report.notes": "メモ",
+  "diag.report.none": "（なし）",
+  "diag.report.nobody": "（担当なし）",
+  "diag.report.usedBy": "{0}（{1} 用）",
+  "diag.report.linked": "使用中",
+  "diag.report.notNeeded": "不要",
+  "diag.report.leftOut": "使用不可"
 }

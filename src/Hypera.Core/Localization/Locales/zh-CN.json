@@ -422,13 +422,13 @@
   "diag.HPX2102": "游戏中已有名为“@{1}”的函数，因此“{0}”无法在本游戏中使用。",
   "diag.HPX2103": "“{0}”的变量“{1}”与另一个变量仅大小写不同，因此无法在本游戏中使用。",
   "diag.HPX2104": "“{0}”的代码已损坏，无法使用：{1}",
-  "plugin.report.instructions": "指令",
-  "plugin.report.plugins": "插件",
-  "plugin.report.notes": "说明",
-  "plugin.report.none": "（无）",
-  "plugin.report.nobody": "（无人承接）",
-  "plugin.report.usedBy": "{0}（供 {1}）",
-  "plugin.report.linked": "已使用",
-  "plugin.report.notNeeded": "用不到",
-  "plugin.report.leftOut": "无法使用"
+  "diag.report.instructions": "指令",
+  "diag.report.plugins": "插件",
+  "diag.report.notes": "说明",
+  "diag.report.none": "（无）",
+  "diag.report.nobody": "（无人承接）",
+  "diag.report.usedBy": "{0}（供 {1}）",
+  "diag.report.linked": "已使用",
+  "diag.report.notNeeded": "用不到",
+  "diag.report.leftOut": "无法使用"
 }
