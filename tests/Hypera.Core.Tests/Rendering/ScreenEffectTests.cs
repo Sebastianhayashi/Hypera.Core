@@ -526,6 +526,31 @@ public sealed class ScreenEffectTests
         Assert.Equal("AB", target.ConsoleBuffer.HtmlPopPrintingStr());
     }
 
+    [Fact]
+    public void SaveState_WithInvalidTextInItsMetadataIsRefused()
+    {
+        using EmueraEngine engine = Run("INPUT");
+        using EngineSaveState state = engine.CaptureSaveState();
+        byte[] hss = SaveStateCodec.Serialize(state);
+        int name = hss.AsSpan().IndexOf("\"gameTitle\":\""u8);
+        Assert.True(name >= 0);
+        int fingerprint = hss.AsSpan().IndexOf("\"moduleFingerprint\":\""u8) + "\"moduleFingerprint\":\""u8.Length;
+        hss[fingerprint] = 0xFF;
+
+        foreach (Stream stream in new Stream[] { new MemoryStream(hss), new ForwardOnlyStream(hss) })
+        {
+            SaveStateRestoreResult result = engine.ImportSaveState(stream);
+
+            Assert.False(result.Succeeded);
+            Assert.Equal(SaveStateRestoreFailureReason.InvalidFormat, result.FailureReason);
+        }
+    }
+
+    private sealed class ForwardOnlyStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
+    }
+
     private static (uint Color, int Width) Look(EmueraEngine engine, string text)
     {
         ConsoleRenderPart part = TextParts(engine).Single(p => p.Text == text);
