@@ -454,6 +454,10 @@ internal sealed partial class FunctionBytecodeEmitter
                 EmitBuiltinMethodCall(bm, dstReg);
                 return;
 
+            case ExtensionCallExpr ext:
+                EmitExtensionCall(ext.Declaration, ext.Arguments, dstReg, isMethodCall: true);
+                return;
+
             case UserMethodCallExpr um:
                 if (um.TargetFunctionId < 0)
                 {
@@ -584,6 +588,10 @@ internal sealed partial class FunctionBytecodeEmitter
 
             case BuiltinMethodCallExpr bm:
                 EmitBuiltinMethodCall(bm, dstReg);
+                return;
+
+            case ExtensionCallExpr ext:
+                EmitExtensionCall(ext.Declaration, ext.Arguments, dstReg, isMethodCall: true);
                 return;
 
             case UserMethodCallExpr um:

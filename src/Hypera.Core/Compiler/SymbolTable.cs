@@ -27,6 +27,8 @@ public sealed record CompilerExternalContext
     public ImmutableArray<Diagnostic> DataDiagnostics { get; init; } = ImmutableArray<Diagnostic>.Empty;
     public bool IsDebugMode { get; init; }
 
+    internal FeatureTable Features { get; init; } = FeatureTable.Current;
+
     /// <summary>Compile without knowing the game.</summary>
     public bool IsPluginUnit { get; init; }
 
@@ -160,6 +162,9 @@ public sealed class UserFunctionSymbol
     public required bool IsSystem { get; init; }
 
     public bool IsMethod { get; set; }
+
+    /// <summary><c>#HPR_EXPORT</c>: plugins may call it, so it is always compiled.</summary>
+    public bool IsExported { get; set; }
     public VariableValueKind? MethodReturnKind { get; set; }
     public EventDirectiveFlags EventFlags { get; set; }
 
@@ -365,6 +370,11 @@ public sealed partial class SymbolTable
             return false;
         }
 
+        if (ReportReservedPrefix(macro.Name, macro.DeclarationSpan, filePath, diagnostics))
+        {
+            return false;
+        }
+
         if (_macros.ContainsKey(macro.Name))
         {
             diagnostics.ReportError("ERA1202", $"Duplicate #DEFINE macro '{macro.Name}'.", macro.DeclarationSpan, filePath, null, [macro.Name]);
@@ -390,6 +400,11 @@ public sealed partial class SymbolTable
     public bool TryAddFunctionReference(FunctionReferenceSymbol funcRef, string? filePath, DiagnosticBag diagnostics)
     {
         FlushDataDiagnostics(diagnostics);
+        if (ReportReservedPrefix(funcRef.Name, funcRef.DeclarationSpan, filePath, diagnostics))
+        {
+            return false;
+        }
+
         if (_funcRefs.ContainsKey(funcRef.Name) || _globalVariables.ContainsKey(funcRef.Name) || _macros.ContainsKey(funcRef.Name))
         {
             diagnostics.ReportError("ERA1205", $"Identifier '{funcRef.Name}' is already declared.", funcRef.DeclarationSpan, filePath, null, [funcRef.Name]);
@@ -406,6 +421,11 @@ public sealed partial class SymbolTable
         if (IsReservedKeyword(variable.Name))
         {
             diagnostics.ReportError("ERA1206", $"Variable name '{variable.Name}' is a reserved keyword.", span, filePath, null, [variable.Name]);
+            return false;
+        }
+
+        if (ReportReservedPrefix(variable.Name, span, filePath, diagnostics))
+        {
             return false;
         }
 
@@ -447,6 +467,7 @@ public sealed partial class SymbolTable
         bool ignoreFuncCase = _options.IgnoreCase && !_options.CompatiFunctionNoIgnoreCase;
         bool isEvent = IsEventFunctionName(name, ignoreFuncCase);
         bool isSystem = IsSystemFunctionName(name, ignoreFuncCase);
+        ReportReservedPrefix(name, headerSpan, filePath, diagnostics);
 
         if (!_options.AllowFunctionOverloading && BuiltinMethodCatalog.TryGet(name, ignoreFuncCase, _options.SkiaRealNumericProfile, out _))
         {

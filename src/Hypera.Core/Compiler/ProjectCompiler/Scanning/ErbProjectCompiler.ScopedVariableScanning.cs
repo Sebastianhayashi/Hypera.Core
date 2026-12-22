@@ -55,6 +55,11 @@ public sealed partial class ErbProjectCompiler
             return;
         }
 
+        if (symbols.ReportLocalVariableNameClash(varName, span, fn.FilePath, diagnostics))
+        {
+            return;
+        }
+
         if (fn.PrivateVariables.TryGetValue(varName, out ResolvedVariable? existing))
         {
             if (existing.ValueKind != (isString ? VariableValueKind.Str : VariableValueKind.Int))

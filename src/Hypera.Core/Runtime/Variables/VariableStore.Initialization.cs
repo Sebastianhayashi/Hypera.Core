@@ -337,6 +337,7 @@ public sealed partial class VariableStore
             BuiltinCalcKind.IsTimeout => LastInputWasTimeout ? 1L : 0L,
             BuiltinCalcKind.IntMax => long.MaxValue,
             BuiltinCalcKind.IntMin => long.MinValue,
+            BuiltinCalcKind.EnvPlugins => EnvironmentProvider?.Invoke().PluginsAllowed == true ? 1L : 0L,
             BuiltinCalcKind.Line => CurrentLineProvider?.Invoke() ?? 0L,
             BuiltinCalcKind.LastLoadNo => LastLoadNo,
             BuiltinCalcKind.LastLoadVersion => LastLoadVersion,
@@ -386,6 +387,7 @@ public sealed partial class VariableStore
     private string EvaluateCalcStr(BuiltinCalcKind kind) =>
         kind switch
         {
+            BuiltinCalcKind.EnvHost => EnvironmentProvider?.Invoke().Host ?? string.Empty,
             BuiltinCalcKind.File => CurrentFileProvider?.Invoke() ?? string.Empty,
             BuiltinCalcKind.Function => CurrentFunctionProvider?.Invoke() ?? string.Empty,
             BuiltinCalcKind.EmueraVersion => "Hypera 1.0",
@@ -432,6 +434,8 @@ public sealed partial class VariableStore
             "GAMEBASE_ALLOWVERSION" => BuiltinCalcKind.GameBaseAllowVersion,
             "GAMEBASE_DEFAULTCHARA" => BuiltinCalcKind.GameBaseDefaultChara,
             "GAMEBASE_NOITEM" => BuiltinCalcKind.GameBaseNoItem,
+            "HPR_ENV_HOST" => BuiltinCalcKind.EnvHost,
+            "HPR_ENV_PLUGINS" => BuiltinCalcKind.EnvPlugins,
             _ => BuiltinCalcKind.None,
         };
 

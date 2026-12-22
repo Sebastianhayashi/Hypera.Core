@@ -37,6 +37,7 @@ public sealed partial class RuntimeDynamicCompiler
             : new CompilerExternalContext { ReplaceConfig = module.ReplaceConfig };
         var st = new SymbolTable(module.CompilerOptions, external);
         var dummyDiag = new DiagnosticBag();
+        st.ImportExtensions(module.ExtensionImports);
 
         foreach (VariableSlotDescriptor g in module.StaticVariables)
         {

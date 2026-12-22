@@ -156,6 +156,7 @@ public sealed partial class ErbProjectCompiler
             erhCompiler.ProcessHeaderLines(lines, diagnostics);
         }
 
+        symbols.SortExtensions();
         erhCompiler.FinalizeGlobalDimDeclarations(diagnostics);
         if (_options.CompatiErrorLine && diagnostics.HasErrors)
         {
@@ -190,6 +191,7 @@ public sealed partial class ErbProjectCompiler
         }
 
         erhCompiler.FinalizeGlobalDimDeclarations(diagnostics);
+        symbols.ValidateExtensionNames(diagnostics);
         if (_options.CompatiErrorLine && diagnostics.HasErrors)
         {
             diagnostics.DowngradeErrorsFrom(0);
@@ -276,7 +278,7 @@ public sealed partial class ErbProjectCompiler
                 }
             }
 
-            bool skipBody = _options.IgnoreUncalledFunction && isUncalled;
+            bool skipBody = _options.IgnoreUncalledFunction && isUncalled && !fn.IsExported;
             descriptorsById[fn.FunctionId] = CompileFunctionUnit(
                 unit,
                 skipBody,
@@ -347,7 +349,8 @@ public sealed partial class ErbProjectCompiler
             moduleBuilder.SourceMap.Build(),
             denseJumpTables,
             sparseJumpTables,
-            strJumpTables);
+            strJumpTables,
+            [.. symbols.Extensions.Select(d => new ExtensionImport(d.Signature, moduleBuilder.UsedExtensions.Contains(d.Index), d.IsForm))]);
 
         return new CompilationResult(module, symbols, diagnostics.ToImmutableArray());
     }

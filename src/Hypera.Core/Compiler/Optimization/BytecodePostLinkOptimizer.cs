@@ -262,7 +262,7 @@ internal static class BytecodePostLinkOptimizer
             DefinedMacros = definedMacros,
             // CallExtension holds indexes into the imports, so no pass may reorder or prune them.
             ExtensionImports = extensionImports.IsDefault ? [] : extensionImports,
-            RequiredFeatures = requiredFeatures.IsDefault ? [] : requiredFeatures,
+            RequiredFeatures = requiredFeatures.IsDefault ? external.Features.Derive(state.Instructions) : requiredFeatures,
             SourceMap = state.SourceMap,
             DefaultFunctionStaticSizes = defaultSizes,
         };

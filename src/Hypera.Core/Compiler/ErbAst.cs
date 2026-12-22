@@ -116,6 +116,13 @@ public sealed record BuiltinMethodCallExpr(
     VariableValueKind? ReturnKindOverride = null)
     : ExprNode(ReturnKindOverride ?? Method.ReturnKind, Span);
 
+/// <summary>A use of a declared <c>#HPR_FUNC</c> or <c>#HPR_FUNCS</c> inside an expression.</summary>
+public sealed record ExtensionCallExpr(
+    ExtensionDeclaration Declaration,
+    ImmutableArray<ExprNode?> Arguments,
+    SourceSpan Span)
+    : ExprNode(Declaration.Signature.ReturnKind == ExtensionValueKind.Str ? VariableValueKind.Str : VariableValueKind.Int, Span);
+
 public sealed record UserMethodCallExpr(
     string FunctionName,
     int TargetFunctionId,

@@ -27,7 +27,7 @@ public sealed partial class ErbProjectCompiler
 
             list.Add(unit);
 
-            if (unit.Symbol.IsEvent || unit.Symbol.IsSystem)
+            if (unit.Symbol.IsEvent || unit.Symbol.IsSystem || unit.Symbol.IsExported)
             {
                 if (reachable.Add(unit.Symbol))
                 {
