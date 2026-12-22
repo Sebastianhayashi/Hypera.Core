@@ -70,16 +70,6 @@ public static class PluginLinker
             }
         }
 
-        // A plugin that distinguishes case may hold names that the game's variable store would take for one.
-        var names = new HashSet<string>(NameComparer(game));
-        foreach (VariableSlotDescriptor variable in module.StaticVariables)
-        {
-            if (!names.Add(variable.Name))
-            {
-                return PluginProblems.Error("HPX2103", plugin.Location, "'{0}' cannot be used with this game, because its variable '{1}' differs from another one only by case.", plugin.Id, variable.Name);
-            }
-        }
-
         try
         {
             BytecodeVerifier.Verify(module);

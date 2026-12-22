@@ -1,3 +1,6 @@
+using Hypera.Runtime.Inspection;
+using Hypera.Configuration;
+using Hypera.Compiler;
 using Hypera.Plugins;
 using Hypera.Runtime;
 using Xunit;
@@ -60,6 +63,8 @@ public sealed class PluginLinkerParityTests : IDisposable
         CATCH
             PRINTL missing
         ENDCATCH
+        TFLAG:2 = 9
+        PRINTFORML {TFLAG:2} {GETVAR("TFLAG:2")}
         STRLEN abc
         PRINTFORML {RESULT} {MATCH(NUMBERS, 4)}
         GOTO DONE
@@ -86,15 +91,27 @@ public sealed class PluginLinkerParityTests : IDisposable
         RETURNF ARGS + ARGS
         """;
 
-    [Fact]
-    public void TheSameSource_BehavesTheSameAsAGameAndAsAPlugin()
+    private static CompilerOptions Profile(BytecodeOptimizationProfile profile) => CompilerOptions.Default with
+    {
+        IgnoreUncalledFunction = false,
+        OptimizationProfile = profile,
+        AdceElideBoundsChecks = profile == BytecodeOptimizationProfile.Release,
+        CompactInstructions = profile == BytecodeOptimizationProfile.Release,
+    };
+
+    [Theory]
+    [InlineData(BytecodeOptimizationProfile.DebugUnoptimized)]
+    [InlineData(BytecodeOptimizationProfile.DebugOptimized)]
+    [InlineData(BytecodeOptimizationProfile.Release)]
+    public void TheSameSource_BehavesTheSameAsAGameAndAsAPlugin(BytecodeOptimizationProfile profile)
     {
         PluginPackage alice = _kit.Plugin("alice.parity", "@H\nCALL BODY\n" + Body, ["GO()=H"], Header);
-        using HyperaGameHost asGame = Game("@MAIN\nCALL BODY\n" + Body, Header);
+        using HyperaGameHost asGame = Game("@MAIN\nCALL BODY\n" + Body, Header, options: Profile(profile));
         using HyperaGameHost asPlugin = Game(
             "@MAIN\nGO\n@BODY\nPRINTL the game's body\n",
             "#HPR_INSTR GO()\n#DIM GRID, 9\n#DIM NUMBERS, 9\n",
-            [alice]);
+            [alice],
+            Profile(profile));
 
         string expected = Run(asGame);
 
@@ -102,13 +119,20 @@ public sealed class PluginLinkerParityTests : IDisposable
         Assert.Equal(expected, Run(asPlugin));
     }
 
-    [Fact]
-    public void ArgumentCount_IsTheNumberTheCallerWrote()
+    [Theory]
+    [InlineData(BytecodeOptimizationProfile.DebugUnoptimized)]
+    [InlineData(BytecodeOptimizationProfile.DebugOptimized)]
+    [InlineData(BytecodeOptimizationProfile.Release)]
+    public void ArgumentCount_IsTheNumberTheCallerWrote(BytecodeOptimizationProfile profile)
     {
+        PluginPackage alice = _kit.Plugin("alice.count", "@H(ARG, ARG:1)\nPRINTFORM {HPR_ARGCOUNT()}\n", ["COUNTIT(INT a?, INT b?)=H"]);
         using HyperaGameHost host = Game(
-            "@MAIN\nCALL COUNTED\nCALL COUNTED(1)\nCALL COUNTED(1, 2)\nCALLFORM COUNTED(1)\n@COUNTED(ARG = 6, ARG:1 = 7)\nPRINTFORM {HPR_ARGCOUNT()}\n");
+            "@MAIN\nCALL COUNTED\nCALL COUNTED(1)\nCALL COUNTED(1, 2)\nCALLFORM COUNTED(1)\nCOUNTIT\nCOUNTIT 1\nCOUNTIT 1, 2\n@COUNTED(ARG = 6, ARG:1 = 7)\nPRINTFORM {HPR_ARGCOUNT()}\n",
+            "#HPR_INSTR COUNTIT(INT a?, INT b?)\n",
+            [alice],
+            Profile(profile));
 
-        Assert.Equal("0121\n", Run(host));
+        Assert.Equal("0121012", Run(host).TrimEnd('\n'));
     }
 
     [Fact]
@@ -169,5 +193,112 @@ public sealed class PluginLinkerParityTests : IDisposable
 
         Assert.Equal("alice open\nalice close\n", Run(host));
         Assert.DoesNotContain(host.Binding.Instructions, i => i.ProviderId != "alice.pair");
+    }
+
+    [Fact]
+    public void Undo_InsidePluginCode_KeepsTheFrameThePlugins()
+    {
+        PluginPackage alice = _kit.Plugin(
+            "alice.undo",
+            "@H\nMINE = 1\nINPUT\nMINE += RESULT\nNEXTONE\nPRINTFORML {GETVAR(\"MINE\")}\nINPUT\n",
+            ["GO()=H"],
+            "#HPR_INSTR NEXTONE()\n#DIM MINE\n");
+        PluginPackage bob = _kit.Plugin("bob.undo", "@H\nPRINTL bob\n", ["NEXTONE()=H"]);
+        using HyperaGameHost host = Game("@MAIN\nGO\n", "#HPR_INSTR GO()\n", [alice, bob]);
+        EmueraEngine engine = host.Engine;
+        engine.MaxUndoSteps = 4;
+        void Answer(long value)
+        {
+            engine.SubmitInput(new InputResponse(engine.PendingInputRequest!.GenerationId, IntValue: value));
+            engine.Step(10_000);
+        }
+
+        Start(host);
+        Answer(5);
+        Assert.True(engine.TryUndo());
+        Answer(2);
+
+        Assert.Null(engine.FaultException);
+        Assert.EndsWith("bob\n3\n", Output(engine));
+    }
+
+    [Fact]
+    public void SaveState_AfterAPluginChangedAVariable_DoesNotLoadTheOldShape()
+    {
+        PluginPackage Version(string declaration) =>
+            _kit.Plugin("alice.shape", "@H\nSEEN:1 = 7\n@R\nPRINTFORML {VARSIZE(\"SEEN\")} {SEEN:1}\n", ["SET()=H", "SHOW()=R"], declaration);
+        const string Script = "@MAIN\nSET\nINPUT\nSHOW\n";
+        const string Declarations = "#HPR_INSTR SET()\n#HPR_INSTR SHOW()\n";
+        using HyperaGameHost first = Game(Script, Declarations, [Version("#DIM SEEN, 3\n")]);
+        Start(first);
+        byte[] saved = first.Engine.ExportSaveState();
+        using HyperaGameHost updated = Game(Script, Declarations, [Version("#DIM SEEN, 5\n")]);
+
+        var result = updated.Engine.ImportSaveState(saved);
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        updated.Engine.SubmitInput(new InputResponse(updated.Engine.PendingInputRequest!.GenerationId, IntValue: 0));
+        updated.Engine.Step(10_000);
+
+        Assert.Equal("5 0\n", Output(updated.Engine));
+    }
+
+    [Fact]
+    public void SaveVar_InPluginCode_RoundTripsThePluginsOwnVariable()
+    {
+        PluginPackage alice = _kit.Plugin(
+            "alice.dat",
+            "@H\nMINE = 4\nSAVEVAR \"keep\", \"d\", MINE\nMINE = 0\nLOADVAR \"keep\"\nPRINTFORML {MINE}\n",
+            ["GO()=H"],
+            "#DIM MINE\n");
+        using HyperaGameHost host = Game("@MAIN\nGO\n", "#HPR_INSTR GO()\n", [alice]);
+
+        Assert.Equal("4\n", Run(host));
+    }
+
+    [Fact]
+    public void SaveState_TakenInASaveDialogOpenedByAPlugin_ReturnsIntoThePlugin()
+    {
+        PluginPackage alice = _kit.Plugin("alice.dialog", "@H\n#DIM SEEN\nSEEN = 8\nSAVEGAME\nPRINTFORML back {SEEN}\n", ["GO()=H"]);
+        using HyperaGameHost first = Game("@MAIN\nGO\n", "#HPR_INSTR GO()\n", [alice]);
+        Assert.Equal(EngineStepStatus.WaitingInput, Start(first));
+        byte[] saved = first.Engine.ExportSaveState();
+        using HyperaGameHost second = Game("@MAIN\nGO\n", "#HPR_INSTR GO()\n", [alice]);
+
+        var result = second.Engine.ImportSaveState(saved);
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        second.Engine.SubmitInput(new InputResponse(second.Engine.PendingInputRequest!.GenerationId, IntValue: 100));
+        second.Engine.Step(10_000);
+
+        Assert.Null(second.Engine.FaultException);
+        Assert.Contains("back 8", Output(second.Engine));
+    }
+
+    [Fact]
+    public void Inspector_FindsAPluginsVariable_AndAPreloadedGameKeepsItsFingerprint()
+    {
+        PluginPackage alice = _kit.Plugin("alice.scan", "@H\nMINE = 4321\n", ["GO()=H"], "#DIM MINE\n");
+        using HyperaGameHost plain = Game("@MAIN\nGO\n", "#HPR_INSTR GO()\n");
+        using HyperaGameHost host = HyperaGameHost.LoadFromVfs(
+            plain.FileSystem, options: new HyperaGameLoadOptions { Plugins = [alice] }, preloadedModule: plain.Module);
+        Run(host);
+
+        VariableScanResult found = new VariableScanSession().FirstScan(host.Engine, new VariableScanQuery(VariableScanMode.ExactInt, IntValue: 4321));
+
+        Assert.Single(found.Candidates);
+        Assert.Equal(plain.GameFingerprint, host.GameFingerprint);
+    }
+
+    [Fact]
+    public void Plugin_ThatTreatsDecimalsDifferently_IsLeftOut()
+    {
+        PluginPackage alice = _kit.Plugin("alice.real", "@H\nPRINTL a\n", ["GO()=H"]);
+        using HyperaGameHost host = Game(
+            "@MAIN\nPRINTFORML {HPR_HASINSTR(\"GO\")}\n",
+            "#HPR_INSTR GO()\n",
+            [alice],
+            CompilerOptions.Default with { IgnoreUncalledFunction = false, SkiaRealNumericProfile = true });
+
+        Assert.Equal("0\n", Run(host));
+        Assert.Contains(Assert.Single(host.Binding.Plugins).Notes, n => n.Code == "HPX2101");
     }
 }

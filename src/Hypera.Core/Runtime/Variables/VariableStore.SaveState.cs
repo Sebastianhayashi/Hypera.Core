@@ -450,6 +450,17 @@ public sealed partial class VariableStore
 
     private VariableSlotStorage? ResolveOrCreateSlotForRestore(VariableSlotSaveStateEntry entry)
     {
+        VariableSlotStorage? slot = FindOrCreateSlotForRestore(entry);
+
+        // An updated plugin may have changed a variable's type or size; its old values then do not fit.
+        bool otherShape = slot is not null && slot.SlotId >= Plugins.LinkedPlugins.FirstPluginSlot
+            && (slot.ValueKind != entry.ValueKind || slot.Rank != entry.Rank
+                || slot.Dim0 != entry.Dim0 || slot.Dim1 != entry.Dim1 || slot.Dim2 != entry.Dim2);
+        return otherShape ? null : slot;
+    }
+
+    private VariableSlotStorage? FindOrCreateSlotForRestore(VariableSlotSaveStateEntry entry)
+    {
         VariableSlotStorage? existing = TryGetSlot(entry.SlotId);
         if (existing is not null && _identComparer.Equals(existing.Name, entry.Name))
         {
