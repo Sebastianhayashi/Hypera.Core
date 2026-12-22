@@ -19,6 +19,10 @@ internal static class PluginProblems
     public static bool HasErrors(this IEnumerable<Diagnostic> problems) =>
         problems.Any(static p => p.Severity == DiagnosticSeverity.Error);
 
+    public static Diagnostic Create(
+        string code, DiagnosticSeverity severity, string format, string[] args, string? messageKey = null) =>
+        Create(code, severity, null, format, args) with { MessageKey = messageKey };
+
     private static Diagnostic Create(string code, DiagnosticSeverity severity, string? path, string format, string[] args) =>
         new(
             code,
