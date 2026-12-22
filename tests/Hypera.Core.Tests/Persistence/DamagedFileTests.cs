@@ -14,8 +14,11 @@ public sealed class DamagedFileTests
 {
     private const long Allowed = 16 * 1024 * 1024;
 
+    // A .sav array is limited to 4,000,000 elements of 8 bytes, and zeros take almost no room in the file.
+    private const long AllowedForSaveFile = 40 * 1024 * 1024;
+
     /// <summary>Writes a large number at every place of the file, where some are lengths and counts.</summary>
-    private static void AtEveryOffset(byte[] original, int from, Action<byte[]> repair, Action<byte[]> read)
+    private static void AtEveryOffset(byte[] original, int from, Action<byte[]> repair, Action<byte[]> read, long allowed = Allowed)
     {
         foreach (int claim in new[] { 3_999_999, 500_000_000, int.MaxValue })
         {
@@ -27,7 +30,7 @@ public sealed class DamagedFileTests
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 read(file);
                 long used = GC.GetAllocatedBytesForCurrentThread() - before;
-                Assert.True(used < Allowed, $"{claim} at {at} of {file.Length}: {used} bytes");
+                Assert.True(used < allowed, $"{claim} at {at} of {file.Length}: {used} bytes");
             }
         }
     }
@@ -98,6 +101,25 @@ public sealed class DamagedFileTests
     [InlineData(EraSaveFormat.Binary)]
     [InlineData(EraSaveFormat.GZipBinary)]
     [InlineData(EraSaveFormat.Text)]
+    public void ASaveFile_WithTheLargestArray_IsRead(EraSaveFormat format)
+    {
+        var values = new long[4_000_000];
+        values[^1] = 7;
+        var snapshot = new EraSaveSnapshot
+        {
+            Header = new EraSaveHeader(1, 1, "s", EraSaveFileType.Normal, EraSaveSerializer.CurrentBinaryVersion, format),
+        };
+        snapshot.Variables["A"] = EraSaveValue.FromIntArray(values);
+
+        EraSaveSnapshot read = EraSaveSerializer.Load(EraSaveSerializer.Save(snapshot, format));
+
+        Assert.Equal(7, read.Variables["A"].AsIntArray()[^1]);
+    }
+
+    [Theory]
+    [InlineData(EraSaveFormat.Binary)]
+    [InlineData(EraSaveFormat.GZipBinary)]
+    [InlineData(EraSaveFormat.Text)]
     public void ASaveFile_ThatClaimsMoreThanItHolds_IsAnInvalidFileWithoutReservingIt(EraSaveFormat format)
     {
         var snapshot = new EraSaveSnapshot
@@ -122,9 +144,9 @@ public sealed class DamagedFileTests
 
         if (format == EraSaveFormat.Text)
         {
-            foreach (string claim in new[] { "IA\nA\n2000000000", "IA2\nA\n60000,60000", "IA2\nA\n-1,5", "IA2\nA\n5" })
+            foreach (string claim in new[] { "IA:A:2000000000", "IA2:A:60000,60000", "IA2:A:-1,5", "IA2:A:5" })
             {
-                byte[] text = System.Text.Encoding.UTF8.GetBytes($"1\n1\ns\n__EMUERA_1824_STRAT__\n{claim}\n");
+                byte[] text = System.Text.Encoding.UTF8.GetBytes($"1\n1\ns\n__EMUERA_1808_STRAT__\n{claim}\n");
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 Read(text);
                 Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < Allowed, claim);
@@ -132,7 +154,7 @@ public sealed class DamagedFileTests
         }
         else
         {
-            AtEveryOffset(file, 0, static _ => { }, Read);
+            AtEveryOffset(file, 0, static _ => { }, Read, AllowedForSaveFile);
         }
     }
 }

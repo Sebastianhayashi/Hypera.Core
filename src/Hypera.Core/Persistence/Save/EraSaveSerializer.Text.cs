@@ -98,6 +98,15 @@ public static partial class EraSaveSerializer
                     break;
                 }
             }
+
+            if (line is null)
+            {
+                throw CutShort();
+            }
+        }
+        else
+        {
+            throw CutShort();
         }
 
         return new EraSaveSnapshot
@@ -261,8 +270,10 @@ public static partial class EraSaveSerializer
         bool stopOnSeparator)
     {
         string? line;
+        string? last = null;
         while ((line = sr.ReadLine()) is not null)
         {
+            last = line;
             if (line == Finisher)
             {
                 break;
@@ -476,7 +487,14 @@ public static partial class EraSaveSerializer
                     break;
             }
         }
+
+        if (line is null && last != EmuSeparator)
+        {
+            throw CutShort();
+        }
     }
+
+    private static InvalidDataException CutShort() => new("The save data ends before its end mark.");
 
     private static long ReadLineLong(StringReader sr)
     {

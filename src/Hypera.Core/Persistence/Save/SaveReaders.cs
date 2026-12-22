@@ -8,8 +8,9 @@ namespace Hypera.Persistence;
 /// </summary>
 internal sealed class SaveArrayBudget
 {
-    private const long MaxArrayElements = Compiler.ErhCompiler.MaxTotalVariableElements;
-    private const long MaxFileElements = 32 * MaxArrayElements;
+    // As many as a save state takes in one collection. VariableSize.csv can ask for more than a #DIM can.
+    private const long MaxArrayElements = 4_000_000;
+    private const long MaxFileElements = 8 * MaxArrayElements;
     private long _claimed;
 
     public void Claim(long d0, long d1 = 1, long d2 = 1)

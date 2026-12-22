@@ -215,8 +215,18 @@ public static class ReplayCodec
     public static ReplayTape Deserialize(Stream input, ReplayReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(input);
-        ReplayReadOptions opts = options ?? ReplayReadOptions.Default;
+        try
+        {
+            return ReadTape(input, options ?? ReplayReadOptions.Default);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+        {
+            throw new ReplayFormatException(ReplayFailureReason.CorruptPayload, ex.Message, ex);
+        }
+    }
 
+    private static ReplayTape ReadTape(Stream input, ReplayReadOptions opts)
+    {
         (ReplayHeader header, ReplayFormatFlags flags, ushort version) = ReadHeader(input, opts);
 
         // 1. Read events envelope.

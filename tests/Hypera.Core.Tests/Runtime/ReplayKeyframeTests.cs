@@ -1,4 +1,9 @@
+using Hypera.Compiler;
+using Hypera.Configuration;
 using Hypera.Persistence.Replay;
+using Hypera.Tests.Compiler;
+using Hypera.VirtualFs;
+using Hypera.Tests.Plugins;
 using Hypera.Runtime;
 using Hypera.Runtime.Determinism;
 using Hypera.Runtime.Replay;
@@ -73,13 +78,41 @@ public sealed class ReplayKeyframeTests
 
     private static readonly long[] Inputs =
     [
+        1, 100, // the load dialog from the title, left
         5, 0, // the title, an answer it does not know
         150, 200, 0, 0, 999, 0, 0, 900, // shop and training
         201, 0, 100, 900, // abilities
         202, 100, // the save dialog, left
         203, 100, // the load dialog, left
-        202, 25, 100, 7,
+        202, 0, 0, // saving over a slot
+        7,
     ];
+
+    private static byte[] SavedSlot()
+    {
+        var storage = new InMemoryWritableStorage();
+        using HyperaGameHost host = Game("@MAIN\nSAVEDATA 0, \"seed\"\n", seed: 7);
+        host.Engine.ConfigureWritableStorage(storage);
+        Start(host);
+        return storage.ReadAllBytes(storage.GetSaveSlotVirtualPath(0, host.Engine.Options.UseSaveFolder));
+    }
+
+    /// <summary>The game with one command to train, and a slot that is taken.</summary>
+    private static HyperaGameHost Played(byte[] slot)
+    {
+        var vfs = new CompilerMemoryVfs();
+        vfs.AddFile("CSV/Train.csv", "0,talk\n");
+        vfs.AddFile("ERB/MAIN.ERB", Script);
+        HyperaGameHost host = HyperaGameHost.LoadFromVfs(vfs, options: new HyperaGameLoadOptions
+        {
+            CompilerOptionsOverride = CompilerOptions.Default with { IgnoreUncalledFunction = false },
+            RandomSeed = 7,
+        });
+        var storage = new InMemoryWritableStorage();
+        storage.WriteAllBytes(storage.GetSaveSlotVirtualPath(0, host.Engine.Options.UseSaveFolder), slot);
+        host.Engine.ConfigureWritableStorage(storage);
+        return host;
+    }
 
     private static void Advance(EmueraEngine engine)
     {
@@ -98,8 +131,10 @@ public sealed class ReplayKeyframeTests
     [Fact]
     public void SeekingToAnyInput_GivesWhatPlayingFromTheStartGives()
     {
+        byte[] slot = SavedSlot();
+        var states = new HashSet<SystemFlowState>();
         ReplayTape tape;
-        using (HyperaGameHost host = Game(Script, seed: 7))
+        using (HyperaGameHost host = Played(slot))
         {
             using var recorder = new ReplayRecorder(host.Engine, new ReplayRecordingOptions
             {
@@ -111,6 +146,7 @@ public sealed class ReplayKeyframeTests
             foreach (long input in Inputs)
             {
                 long value = host.Engine.PendingInputRequest!.Kind == InputRequestKind.AnyKey ? 0 : input;
+                states.Add(host.Engine.SystemFlow.State);
                 host.Engine.SubmitInput(new InputResponse(host.Engine.PendingInputRequest.GenerationId, IntValue: value));
                 Advance(host.Engine);
             }
@@ -119,7 +155,7 @@ public sealed class ReplayKeyframeTests
         }
 
         var played = new List<string>();
-        using (HyperaGameHost host = Game(Script, seed: 7))
+        using (HyperaGameHost host = Played(slot))
         {
             using var player = new ReplayPlayer(host.Engine, tape);
             Assert.True(player.Initialize().Succeeded);
@@ -132,10 +168,14 @@ public sealed class ReplayKeyframeTests
             }
         }
 
+        // Every state in which the system flow waits for the player had a keyframe.
+        Assert.Equal(
+            Enum.GetValues<SystemFlowState>().Where(static s => s.ToString().Contains("Wait", StringComparison.Ordinal)).Order(),
+            states.Order());
         Assert.Contains("back from saving", played[^1]);
         for (int target = 1; target < played.Count; target++)
         {
-            using HyperaGameHost host = Game(Script, seed: 7);
+            using HyperaGameHost host = Played(slot);
             using var player = new ReplayPlayer(host.Engine, tape);
             ReplaySeekResult seek = player.SeekToInputIndex(target);
             Assert.True(seek.Succeeded, $"{target}: {seek.Divergence?.Message}");

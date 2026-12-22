@@ -56,6 +56,35 @@ public sealed class ReplayOldTapeTests
     }
 
     [Fact]
+    public void ATapeOfTheFormatBefore_ThatSaves_IsPlayedWithoutARecordedTime()
+    {
+        const string Saving = "@EVENTFIRST\nBEGIN SHOP\n@SHOW_SHOP\nPRINTFORML shop\n@USERSHOP\nSAVEGAME\n";
+        ReplayTape tape;
+        using (HyperaGameHost host = Game(Saving, seed: 7))
+        {
+            using var recorder = new ReplayRecorder(host.Engine, new ReplayRecordingOptions { CaptureStateDigests = false });
+            host.Engine.StartSystemFlow();
+            host.Engine.Step(100_000);
+            foreach (long input in new long[] { 0, 150, 1 })
+            {
+                host.Engine.SubmitInput(new InputResponse(host.Engine.PendingInputRequest!.GenerationId, IntValue: input));
+                host.Engine.Step(100_000);
+            }
+
+            tape = recorder.BuildTape();
+        }
+
+        // Format 1 did not record the time of a save.
+        ReplayTape old = AsFormat(
+            new ReplayTape(tape.Header, tape.InitialSnapshotBytes, [.. tape.Events.Where(static e => e.Kind != ReplayEventKind.LocalTime)], []),
+            1);
+        ReplayRunResult result = Play(old, Saving);
+
+        Assert.Contains(tape.Events, static e => e.Kind == ReplayEventKind.LocalTime);
+        Assert.True(result.Succeeded, result.Divergence?.Message);
+    }
+
+    [Fact]
     public void ATapeOfTheFormatBefore_IsPlayed_AndItsDigestsTellWhatChanged()
     {
         ReplayTape tape = AsFormat(Recorded(), 1);

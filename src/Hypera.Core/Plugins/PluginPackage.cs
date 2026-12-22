@@ -142,10 +142,11 @@ public sealed class PluginPackage
             return result;
         }
 
-        // A game that saves in text form drops these, as Emuera's text saves have no place for them.
+        // The text form of a save has no place for these.
         IEnumerable<Diagnostic> notKept = package.Module.StaticVariables
             .Where(static v => v.IsSavedata && !BuiltinVariableCatalog.CaseInsensitive.ContainsKey(v.Name)
-                && v.Dimensions.Length >= (v.ValueKind == VariableValueKind.Str ? 2 : 3))
+                && (v.ValueKind == VariableValueKind.Str && v.Dimensions.Length >= 2
+                    || v.ValueKind == VariableValueKind.Int && v.Dimensions.Length >= 3))
             .Select(v => PluginProblems.Warning(
                 "HPX1140",
                 result.Location,
