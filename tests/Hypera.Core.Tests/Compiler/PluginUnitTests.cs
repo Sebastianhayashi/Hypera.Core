@@ -219,7 +219,7 @@ public sealed class PluginUnitTests
         var small = new CompilerMemoryVfs().AddFile("csv/VariableSize.csv", "FLAG,100");
         var large = new CompilerMemoryVfs().AddFile("csv/VariableSize.csv", "FLAG,20000");
 
-        (EmueraEngine _, EngineStepStatus read) = Run(CompilePluginClean(Erb, options), small, options);
+        (EmueraEngine smallEngine, EngineStepStatus read) = Run(CompilePluginClean(Erb, options), small, options);
         string written = Output(Run(CompilePluginClean(Write, options), large, options));
 
         const string ReadCharacter = """
@@ -229,10 +229,12 @@ public sealed class PluginUnitTests
             PRINTL read
             """;
         var smallCharacter = new CompilerMemoryVfs().AddFile("csv/VariableSize.csv", "CFLAG,100");
-        (EmueraEngine _, EngineStepStatus characterRead) = Run(CompilePluginClean(ReadCharacter, options), smallCharacter, options);
+        (EmueraEngine characterEngine, EngineStepStatus characterRead) = Run(CompilePluginClean(ReadCharacter, options), smallCharacter, options);
 
         Assert.Equal(EngineStepStatus.Faulted, read);
         Assert.Equal(EngineStepStatus.Faulted, characterRead);
+        Assert.Contains("FLAG", smallEngine.FaultException!.Message);
+        Assert.Contains("CFLAG", characterEngine.FaultException!.Message);
         Assert.Equal("3", written.Trim());
     }
 
@@ -353,6 +355,48 @@ public sealed class PluginUnitTests
         (EmueraEngine engine, EngineStepStatus status) = Run(plugin, FirstGame(), Optimized);
         Assert.Equal(EngineStepStatus.Faulted, status);
         Assert.Contains("GAME_METHOD", engine.FaultException!.Message);
+    }
+
+    [Fact]
+    public void StoresNobodyInThePluginReads_Survive()
+    {
+        const string Erb = """
+            @MAIN
+            FLAG:5 = 1
+            RESULT:3 = 2
+            KEPT = 3
+            """;
+        CompilationResult plugin = CompilePluginClean(Erb, Release, erh: "#DIM KEPT");
+
+        (EmueraEngine engine, EngineStepStatus status) = Run(plugin, FirstGame(), Release);
+
+        Assert.Equal(EngineStepStatus.Completed, status);
+        Assert.Equal(1, engine.FastVariables!.GetInt("FLAG", 5));
+        Assert.Equal(2, engine.FastVariables!.GetInt("RESULT", 3));
+        Assert.Equal(3, engine.FastVariables!.GetInt("KEPT", 0));
+    }
+
+    [Theory]
+    [InlineData("unoptimized")]
+    [InlineData("release")]
+    public void ATryCallfWhoseTargetExistsAtRunTime_StoresItsValue(string profile)
+    {
+        const string Erb = """
+            @MAIN
+            TRYCALLF STAND_IN(4)
+            PRINTFORML {RESULT}
+
+            @REAL_METHOD(ARG)
+            #FUNCTION
+            RETURNF ARG * 2
+            """;
+        CompilationResult plugin = CompilePluginClean(Erb, Profile(profile));
+
+        // Stand in for the linker: point the by-name call at a function that exists.
+        string[] strings = System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsArray(plugin.Module.StringConstants)!;
+        strings[Array.IndexOf(strings, "STAND_IN")] = "REAL_METHOD";
+
+        Assert.Equal("8", Output(Run(plugin, FirstGame(), Profile(profile))).Trim());
     }
 
     [Fact]
