@@ -520,6 +520,11 @@ internal static class SaveStateCallStackMapper
                     throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_store_character", liveRef.Name));
                 }
 
+                if ((uint)target.CharacterIndex >= (uint)characters.Count)
+                {
+                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_character_index", liveRef.Name, target.CharacterIndex));
+                }
+
                 if (!characters.TryGetReference(target.SlotName ?? string.Empty, ls.ValueKind, target.CharacterIndex, out ints, out strs))
                 {
                     throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_character_slot", liveRef.Name, target.SlotId, target.SlotName));

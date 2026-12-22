@@ -67,6 +67,8 @@ public sealed partial class CharacterStore
         }
 
         /// <summary>The array of a character that a <c>#DIM REF</c> parameter is bound to after the commit.</summary>
+        public int Count => _records.Length;
+
         public bool TryGetReference(
             string name, VariableValueKind kind, int characterIndex, out long[]? ints, out string[]? strs)
         {

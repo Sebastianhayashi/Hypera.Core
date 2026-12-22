@@ -343,7 +343,7 @@ public sealed class ScreenEffectTests
     {
         using EmueraEngine engine = Run("""
             PLAYBGM "title.ogg"
-            PLAYSOUND "hit.wav", 1, 2
+            PLAYSOUND "hit.wav", 0, 2
             HPR_AUDIO_FADE 0, 30, 500
             HPR_AUDIO_FADE 3, 40, 500
             PRINTFORML {HPR_AUDIO_STATE(0)}{HPR_AUDIO_STATE(1)}{HPR_AUDIO_STATE(3)}
@@ -360,7 +360,7 @@ public sealed class ScreenEffectTests
     {
         var vfs = new MemoryTestVfs();
         vfs.AddFile("csv/GameBase.csv", "タイトル,AudioReplay\nコード,1\nバージョン,1\n");
-        vfs.AddFile("erb/Main.erb", "@SYSTEM_TITLE\nPLAYSOUND \"hit.wav\"\nINPUT\nPRINTFORML STATE={HPR_AUDIO_STATE(1)}\nQUIT\n");
+        vfs.AddFile("erb/Main.erb", "@SYSTEM_TITLE\nPLAYSOUND \"hit.wav\", 0\nINPUT\nPRINTFORML STATE={HPR_AUDIO_STATE(1)}\nQUIT\n");
         var options = new HyperaGameLoadOptions { AutoStartSystemFlow = false };
 
         byte[] tape;

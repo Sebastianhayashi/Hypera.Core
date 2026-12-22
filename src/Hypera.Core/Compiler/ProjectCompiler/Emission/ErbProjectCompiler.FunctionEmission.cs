@@ -213,7 +213,7 @@ public sealed partial class ErbProjectCompiler
         {
             bool canTrap = _options.CompatiErrorLine
                 || (allowReduceArgDefer && _options.ReduceArgumentOnLoad == ReduceArgumentOnLoadFlag.NO && !_symbols.External.IsPluginUnit);
-            if (!canTrap || _diagnostics.ErrorCount <= prevErrCount)
+            if (!canTrap || _diagnostics.ErrorCount <= prevErrCount || IsNeverPutOff(prevDiagCount))
             {
                 return false;
             }
@@ -224,6 +224,12 @@ public sealed partial class ErbProjectCompiler
                 [new StrLiteralExpr(firstErr, span)]);
             return true;
         }
+
+        // Only a mistake that no game from before 6.0 can contain. Every other one lets the game open, as it always did,
+        // and stops it at the line.
+        private bool IsNeverPutOff(int prevDiagCount) =>
+            !_options.CompatiErrorLine
+            && _diagnostics.AnyFrom(prevDiagCount, static d => d.MessageKey == ExpressionParser.TooManyArgumentsKey);
 
         private static bool IsForceSetArgOrStructuralInstruction(BuiltinInstructionSpec spec) =>
             (spec.Traits & InstructionTraitFlags.ForceSetArg) != 0
@@ -287,7 +293,7 @@ public sealed partial class ErbProjectCompiler
 
             CompileStatementWithinLimits(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out bool isDeferrableStatement);
 
-            if (_diagnostics.ErrorCount > prevErrCount && (trapAny || isDeferrableStatement))
+            if (_diagnostics.ErrorCount > prevErrCount && (trapAny || (isDeferrableStatement && !IsNeverPutOff(prevDiagCount))))
             {
                 string firstErr = _diagnostics.DowngradeErrorsFrom(prevDiagCount) ?? "Compile error line.";
                 bool stacksUnchanged = _ifStack.Count == ifDepth

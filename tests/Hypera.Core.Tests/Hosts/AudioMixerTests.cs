@@ -128,6 +128,62 @@ public sealed class AudioMixerTests
     }
 
     [Theory]
+    [InlineData("gone.wav")]
+    [InlineData("broken.wav")]
+    [InlineData("voice.mp3")]
+    [InlineData("empty.wav")]
+    public void OneShotThatCannotBePlayed_IsOverAtOnce_AndALoopStaysUntilStopped(string file)
+    {
+        string dir = CreateTempDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "broken.wav"), "not a wave file");
+            File.WriteAllBytes(Path.Combine(dir, "voice.mp3"), [0xFF, 0xFB, 0x90, 0x00]);
+            File.WriteAllBytes(Path.Combine(dir, "empty.wav"), WavPcmDecoder.EncodeStereoPcm16Wav([], 1000));
+
+            using var vfs = new PhysicalDirectoryVfs(dir);
+            using var mixer = new CrossPlatformAudioMixer(vfs, sampleRate: 1000);
+
+            mixer.PlaySoundEffect(0, file);
+            mixer.PlaySoundEffect(1, file, loop: true);
+            mixer.PlayBgm(file, loop: true);
+
+            Assert.False(mixer.GetSoundEffectChannel(0).IsPlaying);
+            Assert.True(mixer.GetSoundEffectChannel(1).IsPlaying);
+            Assert.True(mixer.GetBgmChannel().IsPlaying);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WithoutAnOutputDevice_OneShotsAreOverAndLoopsStay()
+    {
+        string dir = CreateTempDir();
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dir, "tone.wav"), WavPcmDecoder.EncodeStereoPcm16Wav(new float[200], 1000));
+            using var vfs = new PhysicalDirectoryVfs(dir);
+            using var mixer = new CrossPlatformAudioMixer(vfs, sampleRate: 1000);
+            mixer.PlaySoundEffect(0, "tone.wav");
+            mixer.PlaySoundEffect(1, "tone.wav", loop: true);
+
+            mixer.HasOutputDevice = false;
+            mixer.PlaySoundEffect(2, "tone.wav");
+
+            Assert.False(mixer.GetSoundEffectChannel(0).IsPlaying);
+            Assert.True(mixer.GetSoundEffectChannel(1).IsPlaying);
+            Assert.False(mixer.GetSoundEffectChannel(2).IsPlaying);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Fade_RampsTheMixedSamplesFromTheCurrentLevelToTheTarget(bool bgm)
