@@ -152,6 +152,10 @@ public sealed partial class ErhCompiler
         var remaining = new Queue<PendingDimDeclaration>(InResolvableOrder(_pendingGlobalDims));
         _pendingGlobalDims.Clear();
 
+        // What each waiting declaration named that was not declared then. Until one of those appears, trying it
+        // again would read the whole line again only to fail the same way.
+        var waiting = new Dictionary<PendingDimDeclaration, List<string>>(ReferenceEqualityComparer.Instance);
+
         while (remaining.Count > 0)
         {
             int passCount = remaining.Count;
@@ -160,6 +164,12 @@ public sealed partial class ErhCompiler
             for (int i = 0; i < passCount; i++)
             {
                 PendingDimDeclaration item = remaining.Dequeue();
+                if (waiting.TryGetValue(item, out List<string>? missing) && !missing.Exists(IsDeclared))
+                {
+                    remaining.Enqueue(item);
+                    continue;
+                }
+
                 var probeDiag = new DiagnosticBag();
                 ImmutableArray<ErbToken> expanded = ExpandTokensNow(item.UnexpandedTokens, item.Line, probeDiag);
 
@@ -185,6 +195,10 @@ public sealed partial class ErhCompiler
                 else if (IsUnresolvedIdentifierError(probeDiag))
                 {
                     // Defer for a later pass in case a later #DIM CONST defines the referenced constant!
+                    waiting[item] = [.. expanded
+                        .Where(token => token.Kind == ErbTokenKind.Identifier && token.Text is { } text && !IsDeclared(text))
+                        .Select(static token => token.Text!)
+                        .Distinct()];
                     remaining.Enqueue(item);
                 }
                 else
@@ -304,6 +318,8 @@ public sealed partial class ErhCompiler
 
         return last <= 64 ? items : items.Index().OrderBy(p => pass[p.Index]).Select(p => p.Item);
     }
+
+    private bool IsDeclared(string name) => _symbols.TryResolveVariable(name, null, null, out _);
 
     private static bool IsDimKeyword(string text) =>
         text.ToUpperInvariant() is "CONST" or "REF" or "DYNAMIC" or "STATIC" or "GLOBAL" or "SAVEDATA" or "CHARADATA";
