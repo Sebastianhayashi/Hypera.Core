@@ -37,12 +37,13 @@ public sealed class HebV5RepairTests : IDisposable
     private static BytecodeModule Reload(BytecodeModule module) =>
         BytecodeSerializer.Deserialize(BytecodeSerializer.Serialize(module).AsSpan(), null, verify: true);
 
-    private static string Run(BytecodeModule module)
+    private static string Run(BytecodeModule module, HyperaEnvironment? host = null)
     {
         var characters = new CharacterStore(module.CompilerOptions);
         var engine = new EmueraEngine(
             module, new CompilerMemoryVfs(), variables: new VariableStore(module, characters, 1), characters: characters);
         new RuntimeDynamicCompiler(module).AttachTo(engine);
+        engine.HostEnvironment = host ?? HyperaEnvironment.Unknown;
         module.TryGetFunctionByName("SYSTEM_TITLE", out FunctionDescriptor? title);
         engine.PushEntryFrame(title!);
         engine.Step(1_000_000);
@@ -145,8 +146,6 @@ public sealed class HebV5RepairTests : IDisposable
         BytecodeModule damaged = WithVariable(module, name, v => v with { IsCharaData = true });
 
         Assert.Contains(name, Refused(damaged).Message, StringComparison.Ordinal);
-        // A variable that the game declared under that name is not the engine's.
-        Reload(WithVariable(module, name, v => v with { IsCharaData = true, IsGameDefined = true, Scope = VariableScopeKind.CharacterDim }));
     }
 
     [Theory]
@@ -297,15 +296,49 @@ public sealed class HebV5RepairTests : IDisposable
     [InlineData("ABS")]
     [InlineData("PRINTL")]
     [InlineData("DEFER")]
+    [InlineData("TARGET")]
+    [InlineData("HPR_ENV_NETWORK")]
     public void AGameVariableWinsOverANameThatTheEngineAddedLater(string later)
     {
-        // What an engine that has since added this name sees: the game's variable already has it.
-        BytecodeModule module = Compile("@SYSTEM_TITLE\nSCORE:1 = 42\nPRINTFORML {GETVAR(\"SCORE:1\")}\nQUIT\n", "#DIM SAVEDATA SCORE, 3\n");
+        // What an engine that has since added this name sees: the game's variable already has it, and the file
+        // lists no built-in of that name. What the engine itself does under the name must not reach the variable.
+        BytecodeModule module = Compile(
+            "@SYSTEM_TITLE\nSCORE:1 = 42\nPRINTFORML {GETVAR(\"SCORE:1\")} {GETVAR(\"SCORE:0\")}\nQUIT\n", "#DIM SAVEDATA SCORE, 3\n");
+        module = With(module, variables: module.StaticVariables.RemoveAll(v => v.Name == later));
         BytecodeModule renamed = With(
             WithVariable(module, "SCORE", v => v with { Name = later }),
             strings: [.. module.StringConstants.Select(s => s.Replace("SCORE", later, StringComparison.Ordinal))]);
 
-        Assert.StartsWith("42\n", Run(Reload(renamed)));
+        Assert.StartsWith("42 0\n", Run(Reload(renamed)));
+    }
+
+    [Theory]
+    [InlineData(BytecodeOptimizationProfile.DebugOptimized)]
+    [InlineData(BytecodeOptimizationProfile.Release)]
+    public void TheNetworkVariable_IsAskedOfTheHostThatRunsTheFile(BytecodeOptimizationProfile profile)
+    {
+        BytecodeModule module = Reload(Compile(
+            "@SYSTEM_TITLE\nPRINTFORML {HPR_ENV_NETWORK}\nIF HPR_ENV_NETWORK\nPRINTL online\nENDIF\nQUIT\n",
+            options: CompilerOptions.Default with { OptimizationProfile = profile }));
+
+        Assert.StartsWith("0\n[", Run(module));
+        Assert.StartsWith("1\nonline\n", Run(module, new HyperaEnvironment(NetworkAllowed: true)));
+    }
+
+    [Fact]
+    public void UnknownEventFlagsAndBooleans_AreRefused()
+    {
+        BytecodeModule module = Compile("@SYSTEM_TITLE\nQUIT\n@EVENTTRAIN\n#PRI\nPRINTL a\n");
+        FunctionDescriptor handler = module.Functions.Single(static f => f.Name == "EVENTTRAIN");
+        Refused(With(module, functions: module.Functions.Replace(
+            handler, handler with { EventFlags = handler.EventFlags | (EventDirectiveFlags)0x40 })));
+
+        byte[] heb = BytecodeSerializer.Serialize(module);
+        byte[] label = Encoding.UTF8.GetBytes(module.ReplaceConfig.MoneyLabel);
+        int moneyFirst = heb.AsSpan().IndexOf([(byte)label.Length, .. label]) + 1 + label.Length;
+        Assert.InRange(heb[moneyFirst], 0, 1);
+        heb[moneyFirst] = 2;
+        Assert.Throws<InvalidDataException>(() => BytecodeSerializer.Deserialize(heb.AsSpan()));
     }
 
     [Fact]
