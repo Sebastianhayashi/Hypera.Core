@@ -98,22 +98,33 @@ public sealed partial class ErbProjectCompiler
     private static void ScanStaticFunctionReferencesInLine(
         string text,
         SymbolTable symbols,
+        Action<UserFunctionSymbol> onTarget) =>
+        ScanCodeForReferences(text, 0, stop: '\0', symbols, onTarget);
+
+    /// <summary>
+    /// Reports the functions named in code, up to <paramref name="stop"/> outside brackets; a stop of '@' stands
+    /// for <c>\@</c>. Returns where it stopped.
+    /// </summary>
+    private static int ScanCodeForReferences(
+        string text,
+        int i,
+        char stop,
+        SymbolTable symbols,
         Action<UserFunctionSymbol> onTarget)
     {
-        int i = 0;
+        int depth = 0;
         while (i < text.Length)
         {
             char c = text[i];
+            if (depth == 0
+                && (stop == '@' ? c == '\\' && i + 1 < text.Length && text[i + 1] == '@' : c == stop && stop != '\0'))
+            {
+                return i;
+            }
+
             if (c == '"')
             {
-                i++;
-                while (i < text.Length && text[i] != '"')
-                {
-                    if (text[i] == '\\') i++;
-                    i++;
-                }
-
-                if (i < text.Length) i++;
+                i = ScanQuotedForReferences(text, i + 1, symbols, onTarget);
                 continue;
             }
 
@@ -137,7 +148,47 @@ public sealed partial class ErbProjectCompiler
                 continue;
             }
 
+            depth += c is '(' or '[' ? 1 : c is ')' or ']' ? -1 : 0;
             i++;
         }
+
+        return i;
+    }
+
+    /// <summary>
+    /// Quoted text names no function, except inside its FORM placeholders: the quotes may belong to an
+    /// <c>@"..."</c> string or be ordinary characters of a FORM line. Returns the position after the closing quote.
+    /// </summary>
+    private static int ScanQuotedForReferences(
+        string text,
+        int i,
+        SymbolTable symbols,
+        Action<UserFunctionSymbol> onTarget)
+    {
+        while (i < text.Length)
+        {
+            char c = text[i];
+            if (c == '"')
+            {
+                return i + 1;
+            }
+
+            if (c == '\\')
+            {
+                i = i + 1 < text.Length && text[i + 1] == '@'
+                    ? ScanCodeForReferences(text, i + 2, stop: '@', symbols, onTarget) + 2
+                    : i + 2;
+            }
+            else if (c is '%' or '{')
+            {
+                i = ScanCodeForReferences(text, i + 1, c == '{' ? '}' : '%', symbols, onTarget) + 1;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return i;
     }
 }
