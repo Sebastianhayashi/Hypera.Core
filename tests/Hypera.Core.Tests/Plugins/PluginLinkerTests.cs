@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Hypera.Bytecode;
+using Hypera.Configuration;
 using Hypera.Localization;
 using Hypera.Persistence;
 using Hypera.Plugins;
@@ -91,7 +92,7 @@ public sealed class PluginLinkerTests : IDisposable
     [Fact]
     public void SharedPackage_LinksAnotherSetOfPlugins_WithoutReadingTheGameAgain()
     {
-        var vfs = new Compiler.CompilerMemoryVfs();
+        var vfs = new Tests.Compiler.CompilerMemoryVfs();
         vfs.AddFile("ERH/HEADER.ERH", Header);
         vfs.AddFile("ERB/MAIN.ERB", "@EVENTFIRST\nFADE 1\n");
         SharedGamePackage plain = HyperaGameHost.LoadSharedPackage(vfs);
@@ -307,5 +308,36 @@ public sealed class PluginLinkerTests : IDisposable
             [alice]);
 
         Assert.Equal("plugin 2\n2 200\ngame 1\n1 100\n", Run(host));
+    }
+
+    [Fact]
+    public void Options_PluginKeepsItsOwn_AndTheCallerDecidesArgumentConversion()
+    {
+        PluginPackage alice = _kit.Plugin(
+            "alice.options",
+            """
+            @H
+            MINE = 5
+            PRINTFORML {GETVAR("mine")} {EXISTFUNCTION("helper")}
+            LOCALS = SHOWS
+            CALLFORM %LOCALS%(7)
+            @HELPER
+            """,
+            ["SHOW()=H"],
+            "#DIM MINE\n");
+        using HyperaGameHost host = Game(
+            """
+            @MAIN
+            SHOW
+            CALLFORM SHOWS(7)
+            PRINTFORML {EXISTFUNCTION("shows")}
+            @SHOWS(ARGS)
+            PRINTFORML [%ARGS%]
+            """,
+            "#HPR_INSTR SHOW()\n",
+            [alice],
+            CompilerOptions.Default with { IgnoreUncalledFunction = false, IgnoreCase = false, CompatiFuncArgAutoConvert = true });
+
+        Assert.Equal("5 1\n[]\n[7]\n0\n", Run(host));
     }
 }

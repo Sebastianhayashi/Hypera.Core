@@ -167,7 +167,8 @@ public sealed partial class CallFrame
 
     public bool TryGetLocal(string name, bool ignoreCase, out FrameLocalStorage? storage)
     {
-        StringComparison cmp = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        // A plugin's code runs with the plugin's own options.
+        StringComparison cmp = (Owner?.Options.IgnoreCase ?? ignoreCase) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         FrameLocalStorage[] locals = LocalSlots;
         for (int i = 0; i < locals.Length; i++)
         {

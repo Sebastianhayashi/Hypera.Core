@@ -191,7 +191,7 @@ public sealed partial class EmueraEngine
 
         if (_eventGroupsByName.ContainsKey(targetName))
         {
-            if (!Module.CompilerOptions.CompatiCallEvent)
+            if (!(caller.Owner?.Options ?? Module.CompilerOptions).CompatiCallEvent)
             {
                 if (isTry)
                 {
