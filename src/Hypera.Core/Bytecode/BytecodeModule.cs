@@ -143,7 +143,16 @@ public sealed record VariableSlotDescriptor(
     bool IsGlobal = false,
     bool IsConst = false,
     ImmutableArray<long> DefaultIntValues = default,
-    ImmutableArray<string> DefaultStrValues = default);
+    ImmutableArray<string> DefaultStrValues = default)
+{
+    /// <summary>
+    /// Whether the game declared this variable itself, as opposed to it being one of the engine's built-ins.
+    /// Decided by scope and never by name, so that a built-in added later does not take over an old game's
+    /// variable. <c>#DIM CONST</c> shares its scope with built-in constants and is told apart by its initializer.
+    /// </summary>
+    internal bool IsGameDefined => Scope is VariableScopeKind.GlobalDim or VariableScopeKind.GlobalDimSavedata or VariableScopeKind.CharacterDim
+        || (Scope == VariableScopeKind.Constant && !(DefaultIntValues.IsDefaultOrEmpty && DefaultStrValues.IsDefaultOrEmpty));
+}
 
 /// <summary>
 /// Properties of a compiled function that matter to plugins.

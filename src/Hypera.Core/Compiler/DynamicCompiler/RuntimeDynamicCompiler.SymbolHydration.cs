@@ -45,9 +45,10 @@ public sealed partial class RuntimeDynamicCompiler
                 continue;
             }
 
-            if (st.TryResolveVariable(g.Name, null, null, out ResolvedVariable? existing) && existing is not null)
+            bool exists = st.TryResolveVariable(g.Name, null, null, out ResolvedVariable? existing) && existing is not null;
+            if (exists && !g.IsGameDefined)
             {
-                existing.SlotId = g.SlotId;
+                existing!.SlotId = g.SlotId;
                 existing.Dimensions = g.Dimensions;
             }
             else
@@ -67,7 +68,15 @@ public sealed partial class RuntimeDynamicCompiler
                     DefaultIntValues = g.DefaultIntValues.IsDefault ? [] : g.DefaultIntValues,
                     DefaultStrValues = g.DefaultStrValues.IsDefault ? [] : g.DefaultStrValues,
                 };
-                st.TryAddGlobalUserVariable(rv, default, null, dummyDiag);
+                if (exists)
+                {
+                    st.ReplaceBuiltinVariable(rv);
+                }
+                else
+                {
+                    st.TryAddGlobalUserVariable(rv, default, null, dummyDiag);
+                }
+
                 rv.SlotId = g.SlotId;
             }
         }
