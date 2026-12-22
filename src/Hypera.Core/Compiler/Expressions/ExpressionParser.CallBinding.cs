@@ -69,7 +69,7 @@ public sealed partial class ExpressionParser
                 callSpan,
                 [name]);
         }
-        else if (_symbols.Options.FunctionNotFoundWarning != DisplayWarningFlag.IGNORE)
+        else if (_symbols.Options.FunctionNotFoundWarning != DisplayWarningFlag.IGNORE && !_symbols.External.IsPluginUnit)
         {
             ctx.Diagnostics.ReportWarning(
                 "ERA1436",

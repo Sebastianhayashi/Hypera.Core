@@ -8,7 +8,10 @@ public sealed partial class ErbProjectCompiler
         List<ParsedFunctionUnit> units,
         SymbolTable symbols)
     {
-        if ((!_options.IgnoreUncalledFunction && _options.FunctionNotCalledWarning == DisplayWarningFlag.IGNORE) || units.Count == 0)
+        // Every function of a plugin can be entered from outside it, so none is uncalled.
+        if (symbols.External.IsPluginUnit
+            || (!_options.IgnoreUncalledFunction && _options.FunctionNotCalledWarning == DisplayWarningFlag.IGNORE)
+            || units.Count == 0)
         {
             return null;
         }

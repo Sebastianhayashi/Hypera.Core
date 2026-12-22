@@ -156,6 +156,7 @@ internal static class BytecodePostLinkOptimizer
 
         // Pass ④: Default FunctionStatic pruning (DebugOptimized + Release) + Release ParamBindKind.Discard gate.
         bool prunedAny = RunPass4_PruneDefaultFunctionStatics(
+            external.IsPluginUnit,
             options,
             symbols,
             diagnostics,
@@ -273,6 +274,7 @@ internal static class BytecodePostLinkOptimizer
     // =========================================================================
 
     private static bool RunPass4_PruneDefaultFunctionStatics(
+        bool isPluginUnit,
         CompilerOptions options,
         SymbolTable symbols,
         DiagnosticBag diagnostics,
@@ -548,9 +550,11 @@ internal static class BytecodePostLinkOptimizer
         {
             FunctionDescriptor fn = functions[f];
             UserFunctionSymbol symFn = symFunctions[f];
-            // A plugin may call an exported function and read its arguments by name.
-            bool explicitlyPinned = !forceDiscard
-                && (explicitPinnedFuncs.Contains(fn.Name) || (fn.Attributes & FunctionAttributes.Exported) != 0);
+            // A plugin may call an exported function and read its arguments by name. Any function of a plugin unit
+            // can be a handler, whose callers are not seen here.
+            bool explicitlyPinned = isPluginUnit
+                || (!forceDiscard
+                    && (explicitPinnedFuncs.Contains(fn.Name) || (fn.Attributes & FunctionAttributes.Exported) != 0));
             bool selfPinned = !forceDiscard && selfPinnedFuncIds[f];
             bool allowDiscard = isRelease && !globalDiscardBlocked && !explicitlyPinned && !selfPinned;
 
