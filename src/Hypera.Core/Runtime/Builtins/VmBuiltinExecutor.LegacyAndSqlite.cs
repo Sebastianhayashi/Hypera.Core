@@ -115,7 +115,7 @@ internal static partial class VmBuiltinExecutor
             }
         }
 
-        engine.ConsoleBuffer.SetBackgroundImage(spriteName, depth, opacity);
+        engine.ConsoleBuffer.SetBackgroundImage(engine.ShownSprite(spriteName), depth, opacity);
     }
 
     private static void ExecuteTooltipInstruction(EmueraEngine engine, BuiltinInstructionKind kind, CallWindow w)

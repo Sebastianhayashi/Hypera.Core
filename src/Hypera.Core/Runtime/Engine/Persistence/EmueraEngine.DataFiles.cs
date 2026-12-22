@@ -234,6 +234,13 @@ public sealed partial class EmueraEngine
     // SAVETEXT / LOADTEXT / OUTPUTLOG
     // -------------------------------------------------------------------------
 
+    // A plugin's numbered files have its id in front, so that they are not the game's.
+    private string NumberedTextFile(long fileNo, bool forceSavDir)
+    {
+        string fileName = RunningPlugin is { } plugin ? $"{plugin.Id}-txt{fileNo:00}.txt" : $"txt{fileNo:00}.txt";
+        return (forceSavDir || Options.UseSaveFolder) ? $"sav/{fileName}" : fileName;
+    }
+
     internal bool SaveTextFile(string content, bool isIntNo, long fileNo, string pathArg, bool forceSavDir, bool forceUtf8)
     {
         try
@@ -246,8 +253,7 @@ public sealed partial class EmueraEngine
                     return false;
                 }
 
-                string fileName = $"txt{fileNo:00}.txt";
-                relPath = (forceSavDir || Options.UseSaveFolder) ? $"sav/{fileName}" : fileName;
+                relPath = NumberedTextFile(fileNo, forceSavDir);
             }
             else
             {
@@ -301,8 +307,7 @@ public sealed partial class EmueraEngine
                     return string.Empty;
                 }
 
-                string fileName = $"txt{fileNo:00}.txt";
-                relPath = (forceSavDir || Options.UseSaveFolder) ? $"sav/{fileName}" : fileName;
+                relPath = NumberedTextFile(fileNo, forceSavDir);
             }
             else
             {

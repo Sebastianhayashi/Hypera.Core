@@ -598,7 +598,7 @@ internal static partial class VmBuiltinExecutor
 
             case BuiltinMethodKind.HTML_STRINGLEN:
                 return HtmlPrintEngine.GetStringLen(
-                    w.GetStr(0),
+                    engine.ShownHtml(w.GetStr(0)),
                     returnPixels: w.GetInt(1, 0L) != 0,
                     measurer: engine.Glyphs,
                     fontSize: engine.Options.FontSize,

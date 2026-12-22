@@ -681,12 +681,29 @@ public sealed class DataTableStore
     }
 
     /// <summary>21. <c>DT_TOXML</c>: exports schema XML into <paramref name="schemaXml"/> and returns data XML.</summary>
-    public string ToXml(string tableName, out string schemaXml)
+    public string ToXml(string tableName, out string schemaXml) => ToXml(tableName, null, out schemaXml);
+
+    /// <summary><see cref="ToXml(string, out string)"/> with another table name in the XML than the key.</summary>
+    internal string ToXml(string tableName, string? nameInXml, out string schemaXml)
     {
         if (!_tables.TryGetValue(tableName ?? string.Empty, out DataTable? dt))
         {
             schemaXml = string.Empty;
             return string.Empty;
+        }
+
+        if (nameInXml is not null && nameInXml != dt.TableName)
+        {
+            string key = dt.TableName;
+            dt.TableName = nameInXml;
+            try
+            {
+                return ToXml(tableName!, null, out schemaXml);
+            }
+            finally
+            {
+                dt.TableName = key;
+            }
         }
 
         var sb = new StringBuilder();

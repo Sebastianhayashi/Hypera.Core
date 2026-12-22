@@ -97,6 +97,7 @@ public sealed partial class EmueraEngine
             Graphics = graphicsSnap,
             Sprites = spriteSnap,
             Engine = engineSnap,
+            ObjectOwners = CaptureObjectOwners(varSnap, spriteSnap),
         };
 
         return new EngineSaveState(metadata, payload);
@@ -139,7 +140,7 @@ public sealed partial class EmueraEngine
                 actualFingerprint: actualFp);
         }
 
-        EngineSaveStatePayload payload = state.RequirePayload();
+        EngineSaveStatePayload payload = ResolveObjectOwners(state.RequirePayload(), state.Metadata.Plugins);
 
         CallFrameSaveState[] modalFrames = payload.SystemFlow.SuspendedModalState?.SavedCallStack ?? [];
         if ((payload.CallStack.Any(static f => f.Owner >= 0) || modalFrames.Any(static f => f.Owner >= 0))
