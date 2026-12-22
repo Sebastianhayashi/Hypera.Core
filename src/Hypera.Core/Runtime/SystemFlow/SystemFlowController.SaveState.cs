@@ -53,7 +53,7 @@ public sealed partial class EventDispatchCursor
         var tiers = new EventHandlerEntry[_priorityTiers.Length][];
         for (int i = 0; i < _priorityTiers.Length; i++)
         {
-            tiers[i] = [.. _priorityTiers[i]];
+            tiers[i] = [.. _priorityTiers[i].Select(h => h with { FunctionId = h.FunctionId - FunctionBase })];
         }
 
         return new EventDispatchCursorSaveState(
@@ -62,11 +62,11 @@ public sealed partial class EventDispatchCursor
             HasOnly: _hasOnly,
             CurrentTier: _currentTier,
             IndexInTier: _indexInTier,
-            ActiveHandler: ActiveHandler,
+            ActiveHandler: ActiveHandler is { } active ? active with { FunctionId = active.FunctionId - FunctionBase } : null,
             PriorityTiers: tiers);
     }
 
-    internal static EventDispatchCursor RestoreFromSaveState(EventDispatchCursorSaveState saved)
+    internal static EventDispatchCursor RestoreFromSaveState(EventDispatchCursorSaveState saved, int functionBase = 0)
     {
         ArgumentNullException.ThrowIfNull(saved);
         const int tierCount = 4;
@@ -74,7 +74,7 @@ public sealed partial class EventDispatchCursor
         for (int i = 0; i < tierCount; i++)
         {
             tiers[i] = i < saved.PriorityTiers.Length && saved.PriorityTiers[i] is { Length: > 0 } arr
-                ? [.. arr]
+                ? [.. arr.Select(h => h with { FunctionId = h.FunctionId + functionBase })]
                 : [];
         }
 
@@ -85,7 +85,10 @@ public sealed partial class EventDispatchCursor
             saved.HasOnly,
             saved.CurrentTier,
             saved.IndexInTier,
-            saved.ActiveHandler);
+            saved.ActiveHandler is { } active ? active with { FunctionId = active.FunctionId + functionBase } : null)
+        {
+            FunctionBase = functionBase,
+        };
     }
 }
 
@@ -402,12 +405,13 @@ internal static class SaveStateCallStackMapper
         return result;
     }
 
-    public static List<EventDispatchCursor> RestoreEventCursors(EventDispatchCursorSaveState[] saved)
+    public static List<EventDispatchCursor> RestoreEventCursors(EventDispatchCursorSaveState[] saved, BytecodeModule? module)
     {
         var result = new List<EventDispatchCursor>(saved.Length);
         for (int i = 0; i < saved.Length; i++)
         {
-            result.Add(EventDispatchCursor.RestoreFromSaveState(saved[i]));
+            PluginUnit? owner = module?.Linked?.OwnerOfEvent(saved[i].EventName);
+            result.Add(EventDispatchCursor.RestoreFromSaveState(saved[i], owner?.FunctionBase ?? 0));
         }
 
         return result;

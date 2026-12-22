@@ -59,6 +59,8 @@ public sealed partial class SystemFlowController
             throw new InvalidOperationException(EngineText.Of("diag.runtime.begin_in_method", phase));
         }
 
+        _engine.RefuseFlowChangeInEvaluation();
+
         if (phase is SystemPhaseKind.Quit or SystemPhaseKind.QuitAndRestart or SystemPhaseKind.ForceQuit or SystemPhaseKind.ForceQuitAndRestart)
         {
             _engine.HaltFromSystemQuit(restartRequested: phase is SystemPhaseKind.QuitAndRestart or SystemPhaseKind.ForceQuitAndRestart);
@@ -113,6 +115,7 @@ public sealed partial class SystemFlowController
     /// </summary>
     public void StartDoTrain(long comId)
     {
+        _engine.RefuseFlowChangeInEvaluation();
         _doTrainCom = comId;
         IsAwaitingSystemInput = false;
         _engine.UnwindAllFramesForBegin();
@@ -125,6 +128,7 @@ public sealed partial class SystemFlowController
     /// </summary>
     public void StartCallTrain(long count)
     {
+        _engine.RefuseFlowChangeInEvaluation();
         _callTrainCommands.Clear();
         VariableStore vars = _engine.RequireVariableStore();
         ReadOnlySpan<long> selectComArr = vars.GetIntSpan(vars.SelectComSlotId);
@@ -149,6 +153,7 @@ public sealed partial class SystemFlowController
     /// </summary>
     public void StopCallTrain()
     {
+        _engine.RefuseFlowChangeInEvaluation();
         _callTrainCommands.Clear();
         _isCallTrainActive = false;
         _engine.IsSkipDisplay = false;
@@ -179,6 +184,7 @@ public sealed partial class SystemFlowController
     /// </summary>
     public void ExecuteLoadData(int saveSlot)
     {
+        _engine.RefuseFlowChangeInEvaluation();
         if (!_engine.LoadFromSlot(saveSlot))
         {
             throw new InvalidOperationException(EngineText.Of("diag.runtime.load_slot_failed", saveSlot));

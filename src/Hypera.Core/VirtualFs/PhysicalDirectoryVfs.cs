@@ -38,6 +38,29 @@ public class PhysicalDirectoryVfs : IVirtualFileSystem
         RebuildIndex();
     }
 
+    /// <summary>
+    /// The folder in which a host keeps its own files beside a game's saves, such as the plugins a player added.
+    /// It is never part of the game: it is not listed, loaded or packed, also with dot directories included.
+    /// </summary>
+    public const string HostDataDirectory = ".hypera";
+
+    internal static bool IsHostData(ReadOnlySpan<char> name) =>
+        name.Equals(HostDataDirectory, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a normalized virtual path lies in a <see cref="HostDataDirectory"/>.</summary>
+    internal static bool IsHostDataPath(string path)
+    {
+        foreach (Range part in path.AsSpan().Split('/'))
+        {
+            if (IsHostData(path.AsSpan(part)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public string RootDescription => _rootFullPath;
 
     public bool IncludeDotDirectories => _includeDotDirectories;
@@ -178,9 +201,11 @@ public class PhysicalDirectoryVfs : IVirtualFileSystem
             })
         {
             ShouldIncludePredicate = (ref FileSystemEntry entry) =>
-                includeDotDirs || !entry.IsDirectory || entry.FileName.Length == 0 || entry.FileName[0] != '.',
+                !entry.IsDirectory || entry.FileName.Length == 0 || entry.FileName[0] != '.'
+                || (includeDotDirs && !IsHostData(entry.FileName)),
             ShouldRecursePredicate = (ref FileSystemEntry entry) =>
-                includeDotDirs || entry.FileName.Length == 0 || entry.FileName[0] != '.',
+                entry.FileName.Length == 0 || entry.FileName[0] != '.'
+                || (includeDotDirs && !IsHostData(entry.FileName)),
         };
 
         foreach ((string fullPath, bool isDirectory) in entries)

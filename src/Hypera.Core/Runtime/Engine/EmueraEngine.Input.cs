@@ -90,7 +90,10 @@ public sealed partial class EmueraEngine
         bool mouseExtended = false,
         bool skipWithDefault = false)
     {
-        SystemFlow.NotifyWaitOccurredInScript();
+        if (_evaluations == 0)
+        {
+            SystemFlow.NotifyWaitOccurredInScript();
+        }
 
         // Match EmueraConsole.callEmueraProgram: PrintFlush(false) commits any non-empty pending line
         // whenever execution pauses for WAIT / TWAIT / INPUT* / BINPUT* / ONEINPUT* / TINPUT* / INPUTMOUSEKEY
@@ -176,6 +179,8 @@ public sealed partial class EmueraEngine
 
             return false;
         }
+
+        RefuseWaitInSynchronousCall();
 
         if (displayTime && timeoutMs is long tMs && !IsSkipDisplay)
         {

@@ -184,14 +184,14 @@ public sealed partial class EmueraEngine
                 failure = SaveStateRestoreFailureReason.InvalidState;
                 var targets = new SaveStateRefTargets(variables, characters);
                 frames = SaveStateCallStackMapper.RestoreCallFrames(payload.CallStack, targets, Module);
-                events = SaveStateCallStackMapper.RestoreEventCursors(payload.EventStack);
+                events = SaveStateCallStackMapper.RestoreEventCursors(payload.EventStack, Module);
                 if (modal is not null)
                 {
                     modalState = new SuspendedSystemSnapshot(
                         modal.FlowState,
                         modal.CurrentPhase,
                         SaveStateCallStackMapper.RestoreCallFrames(modal.SavedCallStack, targets, Module),
-                        SaveStateCallStackMapper.RestoreEventCursors(modal.SavedEventStack));
+                        SaveStateCallStackMapper.RestoreEventCursors(modal.SavedEventStack, Module));
                 }
             }
             catch (Exception ex)
@@ -429,11 +429,14 @@ public sealed partial class EmueraEngine
 
     private bool ValidateEventCursorsAgainstModule(EventDispatchCursorSaveState[] cursors, out string? error)
     {
-        // Events are the game's, and keep their numbers.
-        int fnCount = Module.GameModule.Functions.Length;
         for (int i = 0; i < cursors.Length; i++)
         {
             EventDispatchCursorSaveState cursor = cursors[i];
+
+            // The game's events keep their numbers, a plugin's are counted from its own first function.
+            int fnCount = Module.Linked?.OwnerOfEvent(cursor.EventName) is { } owner
+                ? owner.Package.Module.Functions.Length
+                : Module.GameModule.Functions.Length;
             if (cursor.CallerStackDepth < 0)
             {
                 error = $"Event cursor {i} ('{cursor.EventName}') has negative CallerStackDepth {cursor.CallerStackDepth}.";
