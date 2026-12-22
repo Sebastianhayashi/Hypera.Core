@@ -783,6 +783,13 @@ public sealed partial class RuntimeDynamicCompiler
             diagnostics.ReportError("ERA1903", $"Unexpected token '{tok}' in variable designator '{variableExpression}'.", stream.Current.Span, "<dynamic-var>", null, [tok, variableExpression]);
         }
 
+        if (diagnostics.ToImmutableArray().FirstOrDefault(static d => d.Code == "ERA1426") is { Arguments: [string unknown, ..] })
+        {
+            throw new KeyNotFoundException(EngineText.Of(
+                activeFrame?.Owner is null ? "diag.runtime.no_variable" : "diag.runtime.no_variable.plugin",
+                unknown));
+        }
+
         diagnostics.ThrowIfErrors();
         return va ?? throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", variableExpression));
     }

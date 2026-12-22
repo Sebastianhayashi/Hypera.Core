@@ -262,18 +262,19 @@ public sealed partial class ErhCompiler
             return null;
         }
 
-        if (_symbols.IsReservedKeyword(resolved.Name)
-            || _symbols.IsFunctionLocalBuiltinName(resolved.Name)
-            || ownerFunction.PrivateVariables.ContainsKey(resolved.Name))
+        bool engineName = _symbols.IsReservedKeyword(resolved.Name) || _symbols.IsFunctionLocalBuiltinName(resolved.Name);
+        if (engineName || ownerFunction.PrivateVariables.ContainsKey(resolved.Name))
         {
             diagnostics.ReportError(
                 "ERA1504",
-                $"Private variable '{resolved.Name}' in '@{ownerFunction.Name}' is duplicate or conflicts with a reserved/local name.",
+                engineName
+                    ? $"'{resolved.Name}' belongs to the engine. Give the variable in '@{ownerFunction.Name}' another name."
+                    : $"'@{ownerFunction.Name}' declares the variable '{resolved.Name}' twice.",
                 line.CreateSpan(0, line.Text.Length),
                 line.FilePath,
                 line.RawLineText,
                 [resolved.Name, ownerFunction.Name],
-                "diag.erh.ERA1504");
+                engineName ? "diag.erh.ERA1504.Engine" : "diag.erh.ERA1504");
             return null;
         }
 

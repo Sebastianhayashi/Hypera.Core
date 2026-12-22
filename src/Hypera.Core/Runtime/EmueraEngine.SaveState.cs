@@ -37,7 +37,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public EngineSaveState CaptureSaveState(SaveStateCaptureOptions? options = null)
     {
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         ObjectDisposedException.ThrowIf(_disposed, this);
         SaveStateCaptureOptions opts = options ?? SaveStateCaptureOptions.Default;
 
@@ -111,7 +111,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public SaveStateRestoreResult RestoreSaveState(EngineSaveState state, SaveStateRestoreOptions? options = null)
     {
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(state);
         SaveStateRestoreOptions opts = options ?? SaveStateRestoreOptions.Default;
@@ -239,7 +239,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public byte[] ExportSaveState(SaveStateCaptureOptions? options = null)
     {
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         ObjectDisposedException.ThrowIf(_disposed, this);
         SaveStateCaptureOptions opts = options ?? SaveStateCaptureOptions.Default;
         using EngineSaveState state = CaptureSaveState(opts);
@@ -262,7 +262,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public SaveStateRestoreResult ImportSaveState(Stream hssStream, SaveStateRestoreOptions? options = null)
     {
-        using var language = EngineText.Use(Language);
+        using var language = EngineText.Use(Language, Module);
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(hssStream);
 
@@ -407,14 +407,14 @@ public sealed partial class EmueraEngine
             FunctionDescriptor function = Module.Functions[fr.FunctionId + (owner?.FunctionBase ?? 0)];
             if (owner is not null && !string.Equals(owner.ShortName(function.Name), fr.FunctionName, StringComparison.Ordinal))
             {
-                error = $"Call frame {i} was running '{fr.FunctionName}', which plugin '{owner.Id}' does not have at number {fr.FunctionId}.";
+                error = $"Call frame {i} was running '{EngineText.Shown(fr.FunctionName)}', which plugin '{owner.Id}' does not have at number {fr.FunctionId}.";
                 return false;
             }
 
             int insnCount = (function.Segment?.Instructions ?? Module.Instructions).Length;
             if (fr.ProgramCounter < 0 || fr.ProgramCounter > insnCount)
             {
-                error = $"Call frame {i} ('{fr.FunctionName}') has out-of-range PC {fr.ProgramCounter} (module has {insnCount} instructions).";
+                error = $"Call frame {i} ('{EngineText.Shown(fr.FunctionName)}') has out-of-range PC {fr.ProgramCounter} (module has {insnCount} instructions).";
                 return false;
             }
         }
