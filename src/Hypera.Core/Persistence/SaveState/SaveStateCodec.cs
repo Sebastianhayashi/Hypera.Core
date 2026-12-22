@@ -33,7 +33,10 @@ public static partial class SaveStateCodec
         return ms.ToArray();
     }
 
-    public static void Serialize(EngineSaveState state, Stream output, int compressionLevel = 3)
+    public static void Serialize(EngineSaveState state, Stream output, int compressionLevel = 3) =>
+        Serialize(state, output, compressionLevel, SaveStateReadOptions.Default.MaxUncompressedPayloadBytes);
+
+    internal static void Serialize(EngineSaveState state, Stream output, int compressionLevel, long maxPayloadBytes)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(output);
@@ -56,6 +59,12 @@ public static partial class SaveStateCodec
                 WriteEngineRuntimeSection(writer, payload.Engine);
                 WriteObjectOwners(writer, payload.ObjectOwners);
                 writer.Flush();
+            }
+
+            // Nothing is written that could not be read back.
+            if (payloadMs.Length > maxPayloadBytes)
+            {
+                throw new InvalidOperationException(EngineText.Of("diag.savestate.too_large", payloadMs.Length >> 20, maxPayloadBytes >> 20));
             }
 
             rawPayload = payloadMs.ToArray();

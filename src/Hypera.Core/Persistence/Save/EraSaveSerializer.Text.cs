@@ -48,9 +48,9 @@ public static partial class EraSaveSerializer
         w.Flush();
     }
 
-    private static EraSaveSnapshot LoadText(string text)
+    private static EraSaveSnapshot LoadText(string text, SaveArrayLimits limits)
     {
-        using var sr = new SaveTextReader(text);
+        using var sr = new SaveTextReader(text, limits);
         long uniqueCode = ReadLineLong(sr);
         long scriptVersion = ReadLineLong(sr);
         string saveText = UnescapeTextLine(sr.ReadLine() ?? string.Empty);
@@ -72,6 +72,7 @@ public static partial class EraSaveSerializer
         {
             for (long i = 0; i < charaCount; i++)
             {
+                sr.Arrays.BeginCharacter();
                 var chara = new EraCharacterSaveData
                 {
                     No = ReadLineLong(sr),

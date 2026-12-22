@@ -62,12 +62,17 @@ public sealed partial class EmueraEngine
         }
     }
 
+    /// <summary>The floors of what a save file may hold, which tests lower.</summary>
+    internal SaveArrayLimits SaveArrayFloors { get; set; } = new();
+
+    private SaveArrayLimits SaveArrayLimits() => RequireVariableStore().MeasureArrays(SaveArrayFloors);
+
     /// <summary>Reads a whole save file before anything of it is applied, so a damaged one changes nothing.</summary>
     private bool TryLoadSaveData(byte[] bytes, string name, [NotNullWhen(true)] out EraSaveSnapshot? snapshot)
     {
         try
         {
-            snapshot = EraSaveSerializer.Load(bytes);
+            snapshot = EraSaveSerializer.LoadWithin(bytes, SaveArrayLimits());
             return true;
         }
         catch (InvalidDataException ex)

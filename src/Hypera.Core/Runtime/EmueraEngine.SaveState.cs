@@ -294,7 +294,11 @@ public sealed partial class EmueraEngine
         EngineSaveState deserialized;
         try
         {
-            deserialized = SaveStateCodec.Deserialize(hssStream);
+            // An array of this game is read back however large it is.
+            int largest = (int)Math.Min(int.MaxValue, SaveArrayLimits().LargestArray);
+            SaveStateReadOptions defaults = SaveStateReadOptions.Default;
+            deserialized = SaveStateCodec.Deserialize(
+                hssStream, defaults with { MaxCollectionCount = Math.Max(defaults.MaxCollectionCount, largest) });
         }
         catch (SaveStateFormatException ex)
         {

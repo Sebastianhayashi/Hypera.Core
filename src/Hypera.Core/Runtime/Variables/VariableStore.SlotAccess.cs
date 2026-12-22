@@ -1,3 +1,4 @@
+using Hypera.Persistence;
 using Hypera.Localization;
 using System.Runtime.CompilerServices;
 using Hypera.Bytecode;
@@ -279,6 +280,55 @@ public sealed partial class VariableStore
         {
             yield return slot;
         }
+    }
+
+    /// <summary>The floors with the numbers of this game: what it declares and can therefore save.</summary>
+    internal SaveArrayLimits MeasureArrays(SaveArrayLimits floors)
+    {
+        long largest = 0;
+        long globals = 0;
+        long character = 0;
+        var counted = new HashSet<int>();
+
+        void Global(int slotId, long length)
+        {
+            if (counted.Add(slotId))
+            {
+                largest = Math.Max(largest, length);
+                globals += length;
+            }
+        }
+
+        foreach (VariableSlotStorage slot in EnumerateMaterializedSlots())
+        {
+            if (!slot.IsCharaData)
+            {
+                Global(slot.SlotId, slot.TotalLength);
+            }
+        }
+
+        // A variable that no code has touched has no storage yet.
+        foreach (VariableSlotDescriptor declared in _module?.StaticVariables ?? [])
+        {
+            if (!declared.IsCharaData && declared.Scope != VariableScopeKind.CharacterDim)
+            {
+                long length = 1;
+                foreach (int dimension in declared.Dimensions)
+                {
+                    length *= Math.Max(1, dimension);
+                }
+
+                Global(declared.SlotId, length);
+            }
+        }
+
+        foreach (CharacterSlotSchema schema in Characters.IntSlotSchemas.Concat(Characters.StrSlotSchemas))
+        {
+            largest = Math.Max(largest, schema.TotalLength);
+            character += schema.TotalLength;
+        }
+
+        return floors with { LargestArray = largest, GlobalElements = globals, CharacterElements = character };
     }
 
     /// <summary>Whether SAVEGLOBAL writes the variable and LOADGLOBAL sets it.</summary>

@@ -113,7 +113,7 @@ public static partial class EraSaveSerializer
         w.Write((byte)EraSaveDataType.EndOfCharacter);
     }
 
-    private static BinaryReader OpenBinaryPayloadReader(Stream input, bool compressed, out uint version)
+    private static SaveBinaryReader OpenBinaryPayloadReader(Stream input, bool compressed, SaveArrayLimits limits, out uint version)
     {
         input.Position = 0;
         Span<byte> headerBytes = stackalloc byte[16];
@@ -139,12 +139,12 @@ public static partial class EraSaveSerializer
             : input;
 
         // Upstream EraBinaryDataReader uses Encoding.Unicode (UTF-16LE) for all BinaryReader strings.
-        return new SaveBinaryReader(payloadStream, Encoding.Unicode, leaveOpen: !compressed);
+        return new SaveBinaryReader(payloadStream, Encoding.Unicode, leaveOpen: !compressed, limits);
     }
 
     private static EraSaveHeader PeekBinaryHeader(Stream input, bool compressed)
     {
-        using BinaryReader r = OpenBinaryPayloadReader(input, compressed, out uint version);
+        using BinaryReader r = OpenBinaryPayloadReader(input, compressed, new SaveArrayLimits(), out uint version);
 
         byte fileTypeByte = r.ReadByte();
         if (fileTypeByte > (byte)EraSaveFileType.CharVar)
@@ -166,9 +166,9 @@ public static partial class EraSaveSerializer
             compressed ? EraSaveFormat.GZipBinary : EraSaveFormat.Binary);
     }
 
-    private static EraSaveSnapshot LoadBinary(Stream input, bool compressed)
+    private static EraSaveSnapshot LoadBinary(Stream input, bool compressed, SaveArrayLimits limits)
     {
-        using BinaryReader r = OpenBinaryPayloadReader(input, compressed, out uint version);
+        using SaveBinaryReader r = OpenBinaryPayloadReader(input, compressed, limits, out uint version);
 
         byte fileTypeByte = r.ReadByte();
         if (fileTypeByte > (byte)EraSaveFileType.CharVar)
@@ -200,6 +200,7 @@ public static partial class EraSaveSerializer
 
             for (long i = 0; i < charaCount; i++)
             {
+                r.Arrays.BeginCharacter();
                 characters.Add(ReadCharacterBinary(r));
             }
         }
