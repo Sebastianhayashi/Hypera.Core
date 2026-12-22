@@ -608,26 +608,6 @@ internal sealed partial class FunctionBytecodeEmitter
             dstReg,
             BytecodeAbi.PackByRefTarget(slotId, origin, fixedIndex0)));
 
-    public long EncodeByRefVariable(VariableAccessExpr va)
-    {
-        ResolvedVariable v = va.Variable;
-        int fixedIdx0 = (!va.IsBareArrayReference && va.Subscripts is [IntLiteralExpr c0, ..])
-            ? (int)c0.Value
-            : -1;
-
-        if (v.IsByRef && _localSlotMap.TryGetValue(v, out int refIdx))
-        {
-            return BytecodeAbi.PackByRefTarget(refIdx, VariableSlotOrigin.RefPassthrough, fixedIdx0);
-        }
-
-        if (_localSlotMap.TryGetValue(v, out int localIdx))
-        {
-            return BytecodeAbi.PackByRefTarget(localIdx, VariableSlotOrigin.FrameLocal, fixedIdx0);
-        }
-
-        return BytecodeAbi.PackByRefTarget(v.SlotId, VariableSlotOrigin.ModuleStatic, fixedIdx0);
-    }
-
     private static bool IsRefParamAt(MethodOverloadSpec ov, int idx)
     {
         MethodParamKind pk = idx < ov.ParameterKinds.Length

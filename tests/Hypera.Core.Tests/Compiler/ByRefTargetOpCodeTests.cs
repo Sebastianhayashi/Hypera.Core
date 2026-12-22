@@ -88,6 +88,55 @@ public sealed class ByRefTargetOpCodeTests
     }
 
     [Theory]
+    [InlineData(BytecodeOptimizationProfile.DebugUnoptimized)]
+    [InlineData(BytecodeOptimizationProfile.DebugOptimized)]
+    [InlineData(BytecodeOptimizationProfile.Release)]
+    public void ByRefWithConstantSubscript_KeepsItWhenItsSlotIsRenumbered(BytecodeOptimizationProfile profile)
+    {
+        // The unused LOCAL of the first function is pruned, so P moves and its by-reference target is rewritten.
+        const string erb = """
+            @UNUSED
+            LOCAL = 1
+            @MAIN
+            #DIM PAD, 9
+            #DIM P, 6
+            #DIMS PARTS, 6
+            SPLIT "1;2;3", ";", PARTS, P:3
+            RESULTS = {P:0} {P:3} %PARTS:2%
+            RETURN
+            """;
+        var options = new CompilerOptions { IgnoreUncalledFunction = false, OptimizationProfile = profile };
+        BytecodeModule module = CompilerTestHarness.CompileSingleErb(erb, options: options).Module;
+        var engine = new EmueraEngine(module, new CompilerMemoryVfs());
+        engine.PushEntryFrame(module.Functions.First(f => f.Name == "MAIN"));
+
+        Assert.Equal(EngineStepStatus.Completed, engine.Step(100_000));
+        var vars = (VariableStore)engine.Variables!;
+        Assert.True(vars.TryResolveSlot("RESULTS", out int result));
+        Assert.Equal("0 3 3", vars.GetStr(result, [0]));
+    }
+
+    [Theory]
+    [InlineData(VariableSlotOrigin.FrameLocal)]
+    [InlineData(VariableSlotOrigin.RefPassthrough)]
+    public void Verify_RejectsByRefTargetNamingAMissingFrameLocalSlot(VariableSlotOrigin origin)
+    {
+        var module = new BytecodeModule
+        {
+            Header = BytecodeModuleHeader.Create(2, 1, 0, 0, 0),
+            Instructions =
+            [
+                Instruction.FromWideImmediate(OpCode.LoadByRefTarget, 0, BytecodeAbi.PackByRefTarget(9999, origin)),
+                Instruction.Simple(OpCode.ReturnVoid),
+            ],
+            Functions = [new FunctionDescriptor(0, "SYSTEM_TITLE", 0, 2, 1, 1, false, null, EventDirectiveFlags.None, [], [])],
+        };
+
+        Assert.False(BytecodeVerifier.TryVerify(module, null, out string? error));
+        Assert.Contains("9999", error);
+    }
+
+    [Theory]
     [InlineData(BytecodeOptimizationProfile.DebugOptimized)]
     [InlineData(BytecodeOptimizationProfile.Release)]
     public void ByRefWithRuntimeSubscript_LoadsItsSlotThroughTheSameOpCode(BytecodeOptimizationProfile profile)

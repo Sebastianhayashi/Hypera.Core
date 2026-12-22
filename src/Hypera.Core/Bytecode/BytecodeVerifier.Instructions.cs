@@ -188,7 +188,8 @@ public static partial class BytecodeVerifier
                         return false;
                     }
 
-                    return CheckInt(insn.A, "A") && (origin != VariableSlotOrigin.ModuleStatic || CheckStaticSlot(slotId));
+                    return CheckInt(insn.A, "A")
+                        && (origin == VariableSlotOrigin.ModuleStatic ? CheckStaticSlot(slotId) : CheckFrameLocalSlot(slotId, out _));
                 }
 
                 // The operand layout of CallExtension is not defined yet, so there is nothing to check.
