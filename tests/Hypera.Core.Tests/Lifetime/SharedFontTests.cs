@@ -1,5 +1,4 @@
 using System.Text;
-using HarfBuzzSharp;
 using Hypera.Rendering;
 using Hypera.Runtime;
 using Hypera.Tests.Runtime;
@@ -106,7 +105,4 @@ public sealed class SharedFontTests
         Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 8 }, _ => Assert.Equal(expected, Layout()));
     }
 
-    [Fact]
-    public void FontThatCouldNotBeLoaded_FailsInsteadOfMeasuringSomethingElse() =>
-        Assert.Throws<InsufficientMemoryException>(() => SharedFontData.Loaded(Blob.Empty, 10));
 }

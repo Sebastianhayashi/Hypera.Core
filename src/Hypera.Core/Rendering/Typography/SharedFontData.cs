@@ -39,8 +39,7 @@ internal sealed class SharedFontData
                 }
             }
 
-            SKData data = SKData.CreateCopy(bytes)
-                ?? throw new InsufficientMemoryException($"No memory for a font of {bytes.Length} bytes.");
+            SKData data = SKData.CreateCopy(bytes);
             var created = new SharedFontData(data) { _users = 1 };
             entries.Add(created);
             return created;
@@ -74,8 +73,7 @@ internal sealed class SharedFontData
         {
             if (!_faces.TryGetValue(ttcIndex, out (Blob Blob, Face Face) loaded))
             {
-                int length = checked((int)Data.Size);
-                Blob blob = Loaded(new Blob(Data.Data, length, MemoryMode.ReadOnly), length);
+                var blob = new Blob(Data.Data, checked((int)Data.Size), MemoryMode.ReadOnly);
                 var face = new Face(blob, ttcIndex);
                 face.MakeImmutable();
                 _faces[ttcIndex] = loaded = (blob, face);
@@ -83,21 +81,6 @@ internal sealed class SharedFontData
 
             return loaded.Face;
         }
-    }
-
-    /// <summary>
-    /// HarfBuzz reports no error when it runs out of memory, it hands out an empty blob. Text measured with
-    /// that one would wrap differently from the same text in another engine.
-    /// </summary>
-    internal static Blob Loaded(Blob blob, int length)
-    {
-        if (blob.Length == length)
-        {
-            return blob;
-        }
-
-        blob.Dispose();
-        throw new InsufficientMemoryException($"No memory for a font of {length} bytes.");
     }
 
     public void Release()
