@@ -285,7 +285,7 @@ public static partial class SaveStateCodec
 
             case VariableSlotStorageEncoding.PagedInt:
             {
-                intPageCount = ReadBoundedCount(r, opts.MaxCollectionCount, "IntPage table size");
+                intPageCount = ReadBoundedSize(r, opts.MaxCollectionCount, "IntPage table size");
                 int nonNullCount = ReadBoundedCount(r, intPageCount, "IntPage entry count");
                 intPages = new PagedIntEntry[nonNullCount];
                 for (int p = 0; p < nonNullCount; p++)
@@ -315,7 +315,7 @@ public static partial class SaveStateCodec
 
             case VariableSlotStorageEncoding.PagedStr:
             {
-                strPageCount = ReadBoundedCount(r, opts.MaxCollectionCount, "StrPage table size");
+                strPageCount = ReadBoundedSize(r, opts.MaxCollectionCount, "StrPage table size");
                 int nonNullCount = ReadBoundedCount(r, strPageCount, "StrPage entry count");
                 strPages = new PagedStrEntry[nonNullCount];
                 for (int p = 0; p < nonNullCount; p++)

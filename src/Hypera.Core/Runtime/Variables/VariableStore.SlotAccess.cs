@@ -1,3 +1,4 @@
+using Hypera.Persistence;
 using Hypera.Localization;
 using System.Runtime.CompilerServices;
 using Hypera.Bytecode;
@@ -281,8 +282,73 @@ public sealed partial class VariableStore
         }
     }
 
+    /// <summary>The floors with the numbers of this game: what it declares and can therefore save.</summary>
+    internal SaveArrayLimits MeasureArrays(SaveArrayLimits floors)
+    {
+        long largest = 0;
+        long globals = 0;
+        long character = 0;
+        var counted = new HashSet<int>();
+
+        void Global(int slotId, long length)
+        {
+            if (counted.Add(slotId))
+            {
+                largest = Math.Max(largest, length);
+                globals += length;
+            }
+        }
+
+        foreach (VariableSlotStorage slot in EnumerateMaterializedSlots())
+        {
+            if (!slot.IsCharaData)
+            {
+                Global(slot.SlotId, slot.TotalLength);
+            }
+        }
+
+        // A variable that no code has touched has no storage yet.
+        foreach (VariableSlotDescriptor declared in _module?.StaticVariables ?? [])
+        {
+            if (!declared.IsCharaData && declared.Scope != VariableScopeKind.CharacterDim)
+            {
+                long length = 1;
+                foreach (int dimension in declared.Dimensions)
+                {
+                    length *= Math.Max(1, dimension);
+                }
+
+                Global(declared.SlotId, length);
+            }
+        }
+
+        foreach (CharacterSlotSchema schema in Characters.IntSlotSchemas.Concat(Characters.StrSlotSchemas))
+        {
+            largest = Math.Max(largest, schema.TotalLength);
+            character += schema.TotalLength;
+        }
+
+        return floors with { LargestArray = largest, GlobalElements = globals, CharacterElements = character };
+    }
+
+    /// <summary>Whether SAVEGLOBAL writes the variable and LOADGLOBAL sets it.</summary>
+    internal bool IsSavedGlobal(VariableSlotStorage slot) =>
+        slot.IsGlobal && (slot.IsSavedata || slot.SlotId == GlobalSlotId || slot.SlotId == GlobalsSlotId);
+
     internal IEnumerable<VariableSlotStorage> EnumerateSaveableSlots(bool wantGlobal)
     {
+        // A variable that no code has touched has no storage yet and is part of global.sav all the same.
+        if (wantGlobal && _module is { } module)
+        {
+            foreach (VariableSlotDescriptor declared in module.StaticVariables)
+            {
+                if (declared.IsGlobal && declared.IsSavedata)
+                {
+                    TryGetSlot(declared.SlotId);
+                }
+            }
+        }
+
         foreach (VariableSlotStorage slot in EnumerateMaterializedSlots())
         {
             if (slot.IsConst || slot.IsCharaData || slot.CalcKind != BuiltinCalcKind.None)
@@ -290,7 +356,7 @@ public sealed partial class VariableStore
                 continue;
             }
 
-            bool include = wantGlobal ? slot.IsGlobal : (!slot.IsGlobal && slot.IsSavedata);
+            bool include = wantGlobal ? IsSavedGlobal(slot) : (!slot.IsGlobal && slot.IsSavedata);
             if (!include)
             {
                 continue;
@@ -298,7 +364,9 @@ public sealed partial class VariableStore
 
             // Always persist slots that have non-zero data OR non-zero system/initial defaults
             // (e.g. TARGET=1, ASSI=-1, PBAND, EJAC) so explicitly zeroed values survive save/load.
-            if (slot.FindLastNonDefaultIndex() >= 0 ||
+            // LOADGLOBAL changes only what the file holds, so zeros are written to it too.
+            if (wantGlobal ||
+                slot.FindLastNonDefaultIndex() >= 0 ||
                 slot.InitialIntValues is { Length: > 0 } ||
                 slot.InitialStrValues is { Length: > 0 } ||
                 slot.SlotId == TargetSlotId ||

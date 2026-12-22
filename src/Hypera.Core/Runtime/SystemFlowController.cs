@@ -302,8 +302,8 @@ public sealed partial class SystemFlowController
                     break;
 
                 case SystemFlowState.ShopAfterShowShop:
-                    RequestSystemInput(InputRequestKind.IntValue);
                     State = SystemFlowState.ShopWaitInput;
+                    RequestSystemInput(InputRequestKind.IntValue);
                     return true;
 
                 case SystemFlowState.ShopAfterEventBuy:
@@ -391,8 +391,8 @@ public sealed partial class SystemFlowController
                     break;
 
                 case SystemFlowState.AblUpAfterShowSelect:
-                    RequestSystemInput(InputRequestKind.IntValue);
                     State = SystemFlowState.AblUpWaitInput;
+                    RequestSystemInput(InputRequestKind.IntValue);
                     return true;
 
                 case SystemFlowState.AblUpAfterAblUpXX:

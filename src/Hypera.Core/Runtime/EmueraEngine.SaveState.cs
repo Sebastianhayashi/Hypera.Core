@@ -140,66 +140,67 @@ public sealed partial class EmueraEngine
                 actualFingerprint: actualFp);
         }
 
-        EngineSaveStatePayload payload = ResolveObjectOwners(state.RequirePayload(), state.Metadata.Plugins);
-
-        CallFrameSaveState[] modalFrames = payload.SystemFlow.SuspendedModalState?.SavedCallStack ?? [];
-        if ((payload.CallStack.Any(static f => f.Owner >= 0) || modalFrames.Any(static f => f.Owner >= 0))
-            && PluginStamp.DescribeDifference(state.Metadata.Plugins, PluginStamp.Of(Module)) is { } difference)
-        {
-            return SaveStateRestoreResult.Failure(
-                SaveStateRestoreFailureReason.PluginMismatch,
-                EngineText.Of("diag.savestate_plugin_mismatch", difference),
-                state.Metadata);
-        }
-
-        if (!ValidateCallFramesAgainstModule(payload.CallStack, out string? validationError) ||
-            !ValidateEventCursorsAgainstModule(payload.EventStack, out validationError) ||
-            !SaveStateCallStackMapper.ValidateBoundRefTargets(payload.CallStack, FastVariables, payload.Variables, payload.Characters, out validationError))
-        {
-            return SaveStateRestoreResult.Failure(
-                SaveStateRestoreFailureReason.InvalidState,
-                validationError ?? "Save state stack contains invalid bytecode or reference targets.",
-                state.Metadata);
-        }
-
-        if (payload.SystemFlow.SuspendedModalState is { } modal &&
-            (!ValidateCallFramesAgainstModule(modal.SavedCallStack, out validationError) ||
-             !ValidateEventCursorsAgainstModule(modal.SavedEventStack, out validationError) ||
-             !SaveStateCallStackMapper.ValidateBoundRefTargets(modal.SavedCallStack, FastVariables, payload.Variables, payload.Characters, out validationError)))
-        {
-            return SaveStateRestoreResult.Failure(
-                SaveStateRestoreFailureReason.InvalidState,
-                validationError ?? "Save state suspended modal stack contains invalid bytecode or reference targets.",
-                state.Metadata);
-        }
-
-        if (FastVariables is not null && !FastVariables.ValidateContainersForRestore(payload.Variables, out string? containerErr))
-        {
-            return SaveStateRestoreResult.Failure(
-                SaveStateRestoreFailureReason.CorruptPayload,
-                containerErr ?? "Save state contains corrupt DataTable or XML container data.",
-                state.Metadata);
-        }
-
         GraphicsManager.PreparedGraphicsRestore? preparedGraphics = null;
         SpriteRegistry.PreparedSpritesRestore? preparedSprites = null;
+        var failure = SaveStateRestoreFailureReason.CorruptPayload;
         try
         {
+            VariableStore.PreparedRestore? variables;
+            CharacterStore.PreparedRestore? characters;
+            EngineSaveStatePayload payload;
+            List<CallFrame> frames;
+            List<EventDispatchCursor> events;
+            SuspendedSystemSnapshot? modalState = null;
             try
             {
+                payload = ResolveObjectOwners(state.RequirePayload(), state.Metadata.Plugins);
+                SuspendedModalSaveState? modal = payload.SystemFlow.SuspendedModalState;
+
+                CallFrameSaveState[] modalFrames = modal?.SavedCallStack ?? [];
+                if ((payload.CallStack.Any(static f => f.Owner >= 0) || modalFrames.Any(static f => f.Owner >= 0))
+                    && PluginStamp.DescribeDifference(state.Metadata.Plugins, PluginStamp.Of(Module)) is { } difference)
+                {
+                    return SaveStateRestoreResult.Failure(
+                        SaveStateRestoreFailureReason.PluginMismatch,
+                        EngineText.Of("diag.savestate_plugin_mismatch", difference),
+                        state.Metadata);
+                }
+
+                failure = SaveStateRestoreFailureReason.InvalidState;
+                if (!ValidateCallFramesAgainstModule(payload.CallStack, out string? validationError) ||
+                    !ValidateEventCursorsAgainstModule(payload.EventStack, out validationError) ||
+                    !ValidateCallFramesAgainstModule(modalFrames, out validationError) ||
+                    !ValidateEventCursorsAgainstModule(modal?.SavedEventStack ?? [], out validationError))
+                {
+                    return SaveStateRestoreResult.Failure(failure, validationError!, state.Metadata);
+                }
+
+                failure = SaveStateRestoreFailureReason.CorruptPayload;
+                variables = FastVariables?.PrepareSaveStateRestore(payload.Variables);
+                characters = FastCharacters?.PrepareSaveStateRestore(payload.Characters);
                 preparedGraphics = Graphics.PrepareSaveStateRestore(payload.Graphics);
                 preparedSprites = Sprites.PrepareSaveStateRestore(payload.Sprites);
+
+                failure = SaveStateRestoreFailureReason.InvalidState;
+                var targets = new SaveStateRefTargets(variables, characters);
+                frames = SaveStateCallStackMapper.RestoreCallFrames(payload.CallStack, targets, Module);
+                events = SaveStateCallStackMapper.RestoreEventCursors(payload.EventStack, Module);
+                if (modal is not null)
+                {
+                    modalState = new SuspendedSystemSnapshot(
+                        modal.FlowState,
+                        modal.CurrentPhase,
+                        SaveStateCallStackMapper.RestoreCallFrames(modal.SavedCallStack, targets, Module),
+                        SaveStateCallStackMapper.RestoreEventCursors(modal.SavedEventStack, Module));
+                }
             }
-            catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
+            catch (Exception ex)
             {
-                return SaveStateRestoreResult.Failure(
-                    SaveStateRestoreFailureReason.CorruptPayload,
-                    ex.Message,
-                    state.Metadata);
+                return SaveStateRestoreResult.Failure(failure, ex.Message, state.Metadata);
             }
 
             // -----------------------------------------------------------------
-            // Phase 2: Atomic commit (all inputs validated & PNGs pre-decoded)
+            // Phase 2: everything is built, only exchange it. Nothing here may fail.
             // -----------------------------------------------------------------
 
             if (opts.PushUndoCheckpoint)
@@ -207,18 +208,16 @@ public sealed partial class EmueraEngine
                 CaptureUndoCheckpointForExternalStateTransition();
             }
 
-            FastVariables?.RestoreSaveStateSnapshot(payload.Variables);
-            FastCharacters?.RestoreSaveStateSnapshot(payload.Characters);
+            variables?.Commit();
+            characters?.Commit();
             Graphics.CommitPreparedRestore(preparedGraphics);
             Sprites.CommitPreparedRestore(preparedSprites);
 
-            List<CallFrame> restoredFrames = SaveStateCallStackMapper.RestoreCallFrames(payload.CallStack, FastVariables, Module);
-            List<EventDispatchCursor> restoredEvents = SaveStateCallStackMapper.RestoreEventCursors(payload.EventStack, Module);
             _callStack.Clear();
-            _callStack.AddRange(restoredFrames);
+            _callStack.AddRange(frames);
             _eventStack.Clear();
-            _eventStack.AddRange(restoredEvents);
-            SystemFlow.RestoreSaveStateSnapshot(payload.SystemFlow, FastVariables, Module);
+            _eventStack.AddRange(events);
+            SystemFlow.RestoreSaveStateSnapshot(payload.SystemFlow, modalState);
 
             ConsoleBuffer.RestoreSaveStateSnapshot(payload.Console);
             ApplyEngineRuntimeSaveState(payload.Engine, opts.RestoreAudio);
@@ -292,18 +291,27 @@ public sealed partial class EmueraEngine
             hssStream.Position = startPos;
         }
 
+        EngineSaveState deserialized;
         try
         {
-            using EngineSaveState deserialized = SaveStateCodec.Deserialize(hssStream);
-            return RestoreSaveState(deserialized, options);
+            // An array of this game is read back however large it is.
+            int largest = (int)Math.Min(int.MaxValue, SaveArrayLimits().LargestArray);
+            SaveStateReadOptions defaults = SaveStateReadOptions.Default;
+            deserialized = SaveStateCodec.Deserialize(
+                hssStream, defaults with { MaxCollectionCount = Math.Max(defaults.MaxCollectionCount, largest) });
         }
         catch (SaveStateFormatException ex)
         {
             return SaveStateRestoreResult.Failure(ex.FailureReason, ex.Message);
         }
-        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+        catch (Exception ex)
         {
             return SaveStateRestoreResult.Failure(SaveStateRestoreFailureReason.CorruptPayload, ex.Message);
+        }
+
+        using (deserialized)
+        {
+            return RestoreSaveState(deserialized, options);
         }
     }
 

@@ -197,7 +197,7 @@ public static class ReplayCodec
             errorMessage = ex.Message;
             return false;
         }
-        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or JsonException)
+        catch (Exception ex)
         {
             header = null;
             failureReason = ReplayFailureReason.CorruptHeader;
@@ -215,8 +215,18 @@ public static class ReplayCodec
     public static ReplayTape Deserialize(Stream input, ReplayReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(input);
-        ReplayReadOptions opts = options ?? ReplayReadOptions.Default;
+        try
+        {
+            return ReadTape(input, options ?? ReplayReadOptions.Default);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+        {
+            throw new ReplayFormatException(ReplayFailureReason.CorruptPayload, ex.Message, ex);
+        }
+    }
 
+    private static ReplayTape ReadTape(Stream input, ReplayReadOptions opts)
+    {
         (ReplayHeader header, ReplayFormatFlags flags, ushort version) = ReadHeader(input, opts);
 
         // 1. Read events envelope.
@@ -240,8 +250,8 @@ public static class ReplayCodec
                 $"Invalid compressed events length: {compressedLen}.");
         }
 
-        byte[] compressedEvents = new byte[(int)compressedLen];
-        ReadExactlyOrThrow(input, compressedEvents, ReplayFailureReason.CorruptPayload, "Unexpected EOF reading compressed replay events.");
+        byte[] compressedEvents = StreamReads.Bytes(input, (int)compressedLen)
+            ?? throw new ReplayFormatException(ReplayFailureReason.CorruptPayload, "Unexpected EOF reading compressed replay events.");
 
         byte[] rawEvents = (flags & ReplayFormatFlags.ZstdCompressedEvents) != 0
             ? DecompressZstdBounded(compressedEvents, (int)uncompressedLen)
@@ -304,8 +314,8 @@ public static class ReplayCodec
                 throw new ReplayFormatException(ReplayFailureReason.LimitExceeded, "Total replay snapshot size exceeds limit.");
             }
 
-            initialSnapshot = new byte[initialLen];
-            ReadExactlyOrThrow(input, initialSnapshot, ReplayFailureReason.CorruptPayload, "Unexpected EOF reading initial snapshot.");
+            initialSnapshot = StreamReads.Bytes(input, initialLen)
+                ?? throw new ReplayFormatException(ReplayFailureReason.CorruptPayload, "Unexpected EOF reading initial snapshot.");
             uint actualInitCrc = Crc32Helper.Compute(initialSnapshot);
             if (actualInitCrc != initialCrc)
             {
@@ -357,8 +367,8 @@ public static class ReplayCodec
                     throw new ReplayFormatException(ReplayFailureReason.LimitExceeded, "Total replay snapshot size exceeds limit.");
                 }
 
-                hssBytes = new byte[hssLen];
-                ReadExactlyOrThrow(input, hssBytes, ReplayFailureReason.CorruptPayload, $"Unexpected EOF reading keyframe #{i} snapshot.");
+                hssBytes = StreamReads.Bytes(input, hssLen)
+                    ?? throw new ReplayFormatException(ReplayFailureReason.CorruptPayload, $"Unexpected EOF reading keyframe #{i} snapshot.");
                 uint actualKfCrc = Crc32Helper.Compute(hssBytes);
                 if (actualKfCrc != hssCrc)
                 {
@@ -413,7 +423,7 @@ public static class ReplayCodec
             errorMessage = ex.Message;
             return false;
         }
-        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or JsonException)
+        catch (Exception ex)
         {
             tape = null;
             failureReason = ReplayFailureReason.CorruptPayload;
@@ -470,7 +480,13 @@ public static class ReplayCodec
             throw new ReplayFormatException(ReplayFailureReason.CorruptHeader, "Replay JSON header deserialized to null.");
         }
 
-        return (parsed, (ReplayFormatFlags)rawFlags, version);
+        if (parsed.CompilerOptions is null || parsed.Plugins?.Any(static plugin => plugin is null) == true)
+        {
+            throw new ReplayFormatException(ReplayFailureReason.CorruptHeader, "Replay JSON header holds a null value.");
+        }
+
+        // What the file was written as decides how it is played.
+        return (parsed with { FormatVersion = version }, (ReplayFormatFlags)rawFlags, version);
     }
 
     private static void WriteEvent(BinaryWriter writer, ReplayEvent ev)
@@ -679,7 +695,7 @@ public static class ReplayCodec
                     throw new ReplayFormatException(ReplayFailureReason.LimitExceeded, $"Invalid async event binary payload length: {binLen}.");
                 }
 
-                byte[]? bin = binLen > 0 ? reader.ReadBytes(binLen) : null;
+                byte[]? bin = binLen > 0 ? StreamReads.Bytes(reader.BaseStream, binLen) ?? [] : null;
                 if (bin is not null && bin.Length != binLen)
                 {
                     throw new ReplayFormatException(ReplayFailureReason.CorruptPayload, "Unexpected EOF reading async event binary payload.");
@@ -708,39 +724,30 @@ public static class ReplayCodec
 
     private static byte[] DecompressZstdBounded(byte[] compressed, int expectedUncompressedLength)
     {
-        using var inputMs = new MemoryStream(compressed, writable: false);
-        using var decompressionStream = new DecompressionStream(inputMs, leaveOpen: true);
-
-        byte[] result = new byte[expectedUncompressedLength];
-        int totalRead = 0;
-        while (totalRead < expectedUncompressedLength)
+        try
         {
-            int n = decompressionStream.Read(result, totalRead, expectedUncompressedLength - totalRead);
-            if (n <= 0)
+            using var inputMs = new MemoryStream(compressed, writable: false);
+            using var decompressionStream = new DecompressionStream(inputMs, leaveOpen: true);
+            byte[] result = StreamReads.Bytes(decompressionStream, expectedUncompressedLength)
+                ?? throw new ReplayFormatException(
+                    ReplayFailureReason.CorruptPayload,
+                    $"Truncated Zstd replay event stream (declared {expectedUncompressedLength} bytes).");
+
+            // +1 byte probe to reject decompression bombs masquerading with a smaller declared length.
+            Span<byte> probe = stackalloc byte[1];
+            if (decompressionStream.Read(probe) > 0)
             {
-                break;
+                throw new ReplayFormatException(
+                    ReplayFailureReason.LimitExceeded,
+                    "Decompressed replay event stream exceeded its declared uncompressed byte length.");
             }
 
-            totalRead += n;
+            return result;
         }
-
-        if (totalRead != expectedUncompressedLength)
+        catch (ZstdException ex)
         {
-            throw new ReplayFormatException(
-                ReplayFailureReason.CorruptPayload,
-                $"Truncated Zstd replay event stream: expected {expectedUncompressedLength} bytes, got {totalRead}.");
+            throw new ReplayFormatException(ReplayFailureReason.CorruptPayload, "Corrupt Zstd replay event stream.", ex);
         }
-
-        // +1 byte probe to reject decompression bombs masquerading with a smaller declared length.
-        Span<byte> probe = stackalloc byte[1];
-        if (decompressionStream.Read(probe) > 0)
-        {
-            throw new ReplayFormatException(
-                ReplayFailureReason.LimitExceeded,
-                "Decompressed replay event stream exceeded its declared uncompressed byte length.");
-        }
-
-        return result;
     }
 
     private static void WriteUtf8String(BinaryWriter writer, string value)
@@ -779,8 +786,8 @@ public static class ReplayCodec
             return string.Empty;
         }
 
-        byte[] bytes = reader.ReadBytes(len);
-        if (bytes.Length != len)
+        byte[]? bytes = StreamReads.Bytes(reader.BaseStream, len);
+        if (bytes is null)
         {
             throw new ReplayFormatException(ReplayFailureReason.CorruptPayload, "Unexpected EOF reading UTF-8 string in replay stream.");
         }

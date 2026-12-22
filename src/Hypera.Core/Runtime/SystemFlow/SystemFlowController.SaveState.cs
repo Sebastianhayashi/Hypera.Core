@@ -123,7 +123,7 @@ public sealed partial class SystemFlowController
             SlotAvailableFlags: [.. _slotAvailableFlags]);
     }
 
-    internal void RestoreSaveStateSnapshot(SystemFlowSaveStateSnapshot snapshot, VariableStore? vars, BytecodeModule module)
+    internal void RestoreSaveStateSnapshot(SystemFlowSaveStateSnapshot snapshot, SuspendedSystemSnapshot? modal)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -144,17 +144,7 @@ public sealed partial class SystemFlowController
         }
 
         _isCallTrainActive = snapshot.IsCallTrainActive;
-        if (snapshot.SuspendedModalState is { } modal)
-        {
-            List<CallFrame> frames = SaveStateCallStackMapper.RestoreCallFrames(modal.SavedCallStack, vars, module);
-            List<EventDispatchCursor> events = SaveStateCallStackMapper.RestoreEventCursors(modal.SavedEventStack, module);
-            _suspendedModalState = new SuspendedSystemSnapshot(modal.FlowState, modal.CurrentPhase, frames, events);
-        }
-        else
-        {
-            _suspendedModalState = null;
-        }
-
+        _suspendedModalState = modal;
         _saveDialogPage = snapshot.SaveDialogPage;
         _pendingSaveTargetSlot = snapshot.PendingSaveTargetSlot;
         _slotAvailableFlags = snapshot.SlotAvailableFlags.Length > 0 ? [.. snapshot.SlotAvailableFlags] : new bool[21];
@@ -289,154 +279,9 @@ internal static class SaveStateCallStackMapper
         return result;
     }
 
-    /// <summary>
-    /// Validates every <see cref="BoundRefTargetSaveState"/> in <paramref name="frames"/> against incoming
-    /// variable/character snapshots and live <paramref name="vars"/> BEFORE any state mutation begins.
-    /// </summary>
-    public static bool ValidateBoundRefTargets(
-        CallFrameSaveState[] frames,
-        VariableStore? vars,
-        VariableStoreSaveStateSnapshot incomingVariables,
-        CharacterStoreSaveStateSnapshot incomingCharacters,
-        out string? error)
-    {
-        StringComparer cmp = vars is not null && !vars.CompilerOptions.IgnoreCase
-            ? StringComparer.Ordinal
-            : StringComparer.OrdinalIgnoreCase;
-
-        for (int f = 0; f < frames.Length; f++)
-        {
-            FrameLocalSaveState[] locals = frames[f].LocalSlots;
-            for (int i = 0; i < locals.Length; i++)
-            {
-                FrameLocalSaveState ls = locals[i];
-                if (ls.Scope != VariableScopeKind.Reference || !ls.IsBoundRef)
-                {
-                    continue;
-                }
-
-                if (ls.BoundRefTarget is not { } target)
-                {
-                    error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') bound reference '{EngineText.Shown(ls.Name)}' is missing its BoundRefTarget descriptor.";
-                    return false;
-                }
-
-                if (ls.Offset < 0 || ls.Dim0 < 0 || ls.Dim1 < 0 || ls.Dim2 < 0)
-                {
-                    error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') bound reference '{EngineText.Shown(ls.Name)}' has negative dimensions or offset.";
-                    return false;
-                }
-
-                switch (target.Kind)
-                {
-                    case BoundRefTargetKind.Unbound:
-                        break;
-
-                    case BoundRefTargetKind.GlobalSlot:
-                        if (vars is null || !vars.CanResolveGlobalRefTarget(target.SlotName, ls.ValueKind, incomingVariables))
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references missing or incompatible global slot {target.SlotId} ('{EngineText.Shown(target.SlotName)}').";
-                            return false;
-                        }
-
-                        break;
-
-                    case BoundRefTargetKind.FrameLocalSlot:
-                        if ((uint)target.FrameIndex >= (uint)frames.Length)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references out-of-range frame index {target.FrameIndex}.";
-                            return false;
-                        }
-
-                        FrameLocalSaveState[] targetLocals = frames[target.FrameIndex].LocalSlots;
-                        if ((uint)target.LocalSlotIndex >= (uint)targetLocals.Length)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references out-of-range local slot {target.LocalSlotIndex}.";
-                            return false;
-                        }
-
-                        FrameLocalSaveState owner = targetLocals[target.LocalSlotIndex];
-                        if (owner.Scope == VariableScopeKind.Reference)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' cannot target non-owning reference local '{EngineText.Shown(owner.Name)}'.";
-                            return false;
-                        }
-
-                        if (ls.ValueKind != VariableValueKind.Str && owner.IntArray is null)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' expects numeric array on frame local '{EngineText.Shown(owner.Name)}'.";
-                            return false;
-                        }
-
-                        if (ls.ValueKind == VariableValueKind.Str && owner.StrArray is null)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIMS REF '{EngineText.Shown(ls.Name)}' expects string array on frame local '{EngineText.Shown(owner.Name)}'.";
-                            return false;
-                        }
-
-                        break;
-
-                    case BoundRefTargetKind.CharacterSlot:
-                        if (vars is null)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' requires a VariableStore for character slot binding.";
-                            return false;
-                        }
-
-                        if ((uint)target.CharacterIndex >= (uint)incomingCharacters.Characters.Length)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references out-of-range character index {target.CharacterIndex} (roster count {incomingCharacters.Characters.Length}).";
-                            return false;
-                        }
-
-                        CharacterSlotSchema[] schemas = ls.ValueKind != VariableValueKind.Str
-                            ? incomingCharacters.IntSchemas
-                            : incomingCharacters.StrSchemas;
-                        bool schemaMatched = false;
-                        for (int s = 0; s < schemas.Length; s++)
-                        {
-                            if (!string.IsNullOrEmpty(target.SlotName) && cmp.Equals(schemas[s].Name, target.SlotName))
-                            {
-                                schemaMatched = true;
-                                break;
-                            }
-                        }
-
-                        if (!schemaMatched)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' references missing character slot {target.SlotId} ('{EngineText.Shown(target.SlotName)}').";
-                            return false;
-                        }
-
-                        break;
-
-                    case BoundRefTargetKind.DetachedInline:
-                        if (ls.ValueKind != VariableValueKind.Str && target.DetachedIntArray is null)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') detached #DIM REF '{EngineText.Shown(ls.Name)}' is missing numeric array data.";
-                            return false;
-                        }
-
-                        if (ls.ValueKind == VariableValueKind.Str && target.DetachedStrArray is null)
-                        {
-                            error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') detached #DIMS REF '{EngineText.Shown(ls.Name)}' is missing string array data.";
-                            return false;
-                        }
-
-                        break;
-
-                    default:
-                        error = $"Frame {f} ('{EngineText.Shown(frames[f].FunctionName)}') #DIM REF '{EngineText.Shown(ls.Name)}' has unsupported BoundRefTargetKind '{target.Kind}'.";
-                        return false;
-                }
-            }
-        }
-
-        error = null;
-        return true;
-    }
-
-    public static List<CallFrame> RestoreCallFrames(CallFrameSaveState[] savedFrames, VariableStore? vars, BytecodeModule? module = null)
+    /// <summary>Builds frames whose references point at the arrays of <paramref name="targets"/>.</summary>
+    /// <exception cref="InvalidDataException">A reference cannot be bound.</exception>
+    public static List<CallFrame> RestoreCallFrames(CallFrameSaveState[] savedFrames, SaveStateRefTargets targets, BytecodeModule? module = null)
     {
         var restored = new List<CallFrame>(savedFrames.Length);
         if (savedFrames.Length == 0)
@@ -537,7 +382,7 @@ internal static class SaveStateCallStackMapper
                     continue;
                 }
 
-                RebindReferenceLocal(liveLocals[i], ls, ls.BoundRefTarget, restored, vars);
+                RebindReferenceLocal(liveLocals[i], ls, ls.BoundRefTarget, restored, targets);
             }
         }
 
@@ -585,7 +430,7 @@ internal static class SaveStateCallStackMapper
         {
             if (lookup.TryGetValue(intArr, out BoundRefTargetSaveState? found))
             {
-                return found;
+                return IsOfPlugin(found) ? found with { DetachedIntArray = [.. intArr] } : found;
             }
 
             return new BoundRefTargetSaveState(BoundRefTargetKind.DetachedInline, DetachedIntArray: [.. intArr]);
@@ -595,7 +440,7 @@ internal static class SaveStateCallStackMapper
         {
             if (lookup.TryGetValue(strArr, out BoundRefTargetSaveState? found))
             {
-                return found;
+                return IsOfPlugin(found) ? found with { DetachedStrArray = [.. strArr] } : found;
             }
 
             return new BoundRefTargetSaveState(BoundRefTargetKind.DetachedInline, DetachedStrArray: [.. strArr]);
@@ -604,13 +449,20 @@ internal static class SaveStateCallStackMapper
         return new BoundRefTargetSaveState(BoundRefTargetKind.Unbound);
     }
 
+    // A frame of the game never needs a plugin, so the state keeps what a variable of a plugin holds.
+    private static bool IsOfPlugin(BoundRefTargetSaveState target) =>
+        target.Kind == BoundRefTargetKind.GlobalSlot && target.SlotId >= LinkedPlugins.FirstPluginSlot;
+
     private static void RebindReferenceLocal(
         FrameLocalStorage liveRef,
         FrameLocalSaveState ls,
         BoundRefTargetSaveState target,
         List<CallFrame> restoredFrames,
-        VariableStore? vars)
+        SaveStateRefTargets targets)
     {
+        bool isStr = ls.ValueKind == VariableValueKind.Str;
+        long[]? ints = null;
+        string[]? strs = null;
         switch (target.Kind)
         {
             case BoundRefTargetKind.Unbound:
@@ -619,32 +471,31 @@ internal static class SaveStateCallStackMapper
 
             case BoundRefTargetKind.GlobalSlot:
             {
-                if (vars is null)
+                if (targets.Variables is not { } vars)
                 {
-                    throw new InvalidOperationException(EngineText.Of("diag.runtime.rebind_no_store", liveRef.Name));
+                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_store", liveRef.Name));
                 }
 
-                VariableSlotStorage? slot = null;
-                if (!string.IsNullOrEmpty(target.SlotName) && vars.TryResolveSlot(target.SlotName, out int resolvedId))
+                string name = target.SlotName ?? string.Empty;
+                Array? copy = isStr ? target.DetachedStrArray : target.DetachedIntArray;
+                if (!vars.TryGetReference(name, ls.ValueKind, copy is not null, copy?.Length ?? 0, out ints, out strs))
                 {
-                    slot = vars.TryGetSlot(resolvedId);
+                    if (copy is null)
+                    {
+                        throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_global", liveRef.Name, target.SlotId, target.SlotName));
+                    }
+
+                    // Without the plugin the reference has a variable of its own, one for all that shared it.
+                    if (!targets.Copies.TryGetValue(name, out Array? own))
+                    {
+                        targets.Copies[name] = own = (Array)copy.Clone();
+                    }
+
+                    ints = own as long[];
+                    strs = own as string[];
                 }
 
-                if (slot is null)
-                {
-                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_global", liveRef.Name, target.SlotId, target.SlotName));
-                }
-
-                if (ls.ValueKind != VariableValueKind.Str)
-                {
-                    liveRef.BindIntArray(slot.IntData!, ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
-                }
-                else
-                {
-                    liveRef.BindStrArray(slot.StrData!, ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
-                }
-
-                return;
+                break;
             }
 
             case BoundRefTargetKind.FrameLocalSlot:
@@ -655,78 +506,72 @@ internal static class SaveStateCallStackMapper
                 }
 
                 FrameLocalStorage[] targetLocals = restoredFrames[target.FrameIndex].LocalSlots;
-                if ((uint)target.LocalSlotIndex >= (uint)targetLocals.Length)
+                if ((uint)target.LocalSlotIndex >= (uint)targetLocals.Length
+                    || targetLocals[target.LocalSlotIndex].Scope == VariableScopeKind.Reference)
                 {
                     throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_local", liveRef.Name, target.LocalSlotIndex));
                 }
 
-                FrameLocalStorage owner = targetLocals[target.LocalSlotIndex];
-                if (ls.ValueKind != VariableValueKind.Str)
-                {
-                    liveRef.BindIntArray(owner.IntArray!, ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
-                }
-                else
-                {
-                    liveRef.BindStrArray(owner.StrArray!, ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
-                }
-
-                return;
+                ints = targetLocals[target.LocalSlotIndex].IntArray;
+                strs = targetLocals[target.LocalSlotIndex].StrArray;
+                break;
             }
 
             case BoundRefTargetKind.CharacterSlot:
             {
-                if (vars is null)
+                if (targets.Characters is not { } characters)
                 {
-                    throw new InvalidOperationException(EngineText.Of("diag.runtime.rebind_no_store_character", liveRef.Name));
+                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_store_character", liveRef.Name));
                 }
 
-                CharacterStore chars = vars.Characters;
-                if (string.IsNullOrEmpty(target.SlotName) ||
-                    !chars.TryGetSchemaByName(target.SlotName, out CharacterSlotSchema? schema) ||
-                    schema is null)
-                {
-                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_character_slot", liveRef.Name, target.SlotId, target.SlotName));
-                }
-
-                int slotId = schema.GlobalSlotId;
-
-                if ((uint)target.CharacterIndex >= (uint)chars.Count)
+                if ((uint)target.CharacterIndex >= (uint)characters.Count)
                 {
                     throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_character_index", liveRef.Name, target.CharacterIndex));
                 }
 
-                if (ls.ValueKind != VariableValueKind.Str)
+                if (!characters.TryGetReference(target.SlotName ?? string.Empty, ls.ValueKind, target.CharacterIndex, out ints, out strs))
                 {
-                    liveRef.BindIntArray(chars.GetRawIntArray(target.CharacterIndex, slotId), ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
-                }
-                else
-                {
-                    liveRef.BindStrArray(chars.GetRawStrArray(target.CharacterIndex, slotId), ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
+                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_character_slot", liveRef.Name, target.SlotId, target.SlotName));
                 }
 
-                return;
+                break;
             }
 
             case BoundRefTargetKind.DetachedInline:
-            {
-                if (ls.ValueKind != VariableValueKind.Str && target.DetachedIntArray is not null)
-                {
-                    liveRef.BindIntArray([.. target.DetachedIntArray], ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
-                }
-                else if (ls.ValueKind == VariableValueKind.Str && target.DetachedStrArray is not null)
-                {
-                    liveRef.BindStrArray([.. target.DetachedStrArray], ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
-                }
-                else
-                {
-                    liveRef.ResetUnboundRef();
-                }
-
-                return;
-            }
+                ints = target.DetachedIntArray is { } detachedInt ? [.. detachedInt] : null;
+                strs = target.DetachedStrArray is { } detachedStr ? [.. detachedStr] : null;
+                break;
 
             default:
                 throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_kind", target.Kind));
         }
+
+        int length = (isStr ? strs?.Length : ints?.Length)
+            ?? throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_range", liveRef.Name));
+        if (ls.Offset < 0 || ls.Dim0 < 0 || ls.Dim1 < 0 || ls.Dim2 < 0
+            || ls.Offset + ((double)ls.Dim0 * ls.Dim1 * ls.Dim2) > length)
+        {
+            throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_range", liveRef.Name));
+        }
+
+        if (isStr)
+        {
+            liveRef.BindStrArray(strs!, ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
+        }
+        else
+        {
+            liveRef.BindIntArray(ints!, ls.Offset, ls.Rank, ls.Dim0, ls.Dim1, ls.Dim2);
+        }
     }
+}
+
+/// <summary>What the references in the frames of a state are bound to, built before anything is changed.</summary>
+internal sealed class SaveStateRefTargets(VariableStore.PreparedRestore? variables, CharacterStore.PreparedRestore? characters)
+{
+    public VariableStore.PreparedRestore? Variables { get; } = variables;
+
+    public CharacterStore.PreparedRestore? Characters { get; } = characters;
+
+    /// <summary>The variables that stand in for those of plugins, by name.</summary>
+    public Dictionary<string, Array> Copies { get; } = new(StringComparer.Ordinal);
 }

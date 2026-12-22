@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Hypera.Localization;
 using System.Globalization;
 using System.IO.Enumeration;
@@ -50,12 +51,35 @@ public sealed partial class EmueraEngine
         }
 
         byte[] payload = EraSaveSerializer.Save(snap, fmt);
+        KeepMemoryFile(_memoryVarDataFiles, name.Trim());
         _memoryVarDataFiles[name.Trim()] = payload;
         if (_writableStorage is not null)
         {
             string rel = _writableStorage.GetDatVirtualPath(name, isCharaVar: false);
+            KeepSaveFile(rel);
             _writableStorage.WriteAllBytes(rel, payload);
             RecordDiagnostic("IO", $"SAVEVAR '{name}' -> '{rel}'");
+        }
+    }
+
+    /// <summary>The floors of what a save file may hold, which tests lower.</summary>
+    internal SaveArrayLimits SaveArrayFloors { get; set; } = new();
+
+    private SaveArrayLimits SaveArrayLimits() => RequireVariableStore().MeasureArrays(SaveArrayFloors);
+
+    /// <summary>Reads a whole save file before anything of it is applied, so a damaged one changes nothing.</summary>
+    private bool TryLoadSaveData(byte[] bytes, string name, [NotNullWhen(true)] out EraSaveSnapshot? snapshot)
+    {
+        try
+        {
+            snapshot = EraSaveSerializer.LoadWithin(bytes, SaveArrayLimits());
+            return true;
+        }
+        catch (InvalidDataException ex)
+        {
+            RecordDiagnostic("IO", $"Cannot read '{name}': {ex.Message}");
+            snapshot = null;
+            return false;
         }
     }
 
@@ -67,8 +91,7 @@ public sealed partial class EmueraEngine
             return false;
         }
 
-        EraSaveSnapshot snap = EraSaveSerializer.Load(bytes);
-        if (snap.Header.FileType != EraSaveFileType.Var)
+        if (!TryLoadSaveData(bytes, name, out EraSaveSnapshot? snap) || snap.Header.FileType != EraSaveFileType.Var)
         {
             return false;
         }
@@ -84,6 +107,12 @@ public sealed partial class EmueraEngine
             VariableSlotStorage slot = vars.GetSlotOrThrow(slotId);
             if (slot.IsConst || slot.IsCharaData)
             {
+                continue;
+            }
+
+            if (!FitsSlot(slot, val))
+            {
+                slot.ResetToInitialValues();
                 continue;
             }
 
@@ -121,10 +150,12 @@ public sealed partial class EmueraEngine
         }
 
         byte[] payload = EraSaveSerializer.Save(snap, fmt);
+        KeepMemoryFile(_memoryCharaDataFiles, name.Trim());
         _memoryCharaDataFiles[name.Trim()] = payload;
         if (_writableStorage is not null)
         {
             string rel = _writableStorage.GetDatVirtualPath(name, isCharaVar: true);
+            KeepSaveFile(rel);
             _writableStorage.WriteAllBytes(rel, payload);
             RecordDiagnostic("IO", $"SAVECHARA '{name}' -> '{rel}'");
         }
@@ -138,8 +169,7 @@ public sealed partial class EmueraEngine
             return false;
         }
 
-        EraSaveSnapshot snap = EraSaveSerializer.Load(bytes);
-        if (snap.Header.FileType != EraSaveFileType.CharVar)
+        if (!TryLoadSaveData(bytes, name, out EraSaveSnapshot? snap) || snap.Header.FileType != EraSaveFileType.CharVar)
         {
             return false;
         }
@@ -279,10 +309,12 @@ public sealed partial class EmueraEngine
                 }
             }
 
+            KeepMemoryFile(_memoryTextFiles, relPath);
             _memoryTextFiles[relPath] = content ?? string.Empty;
             if (_writableStorage is not null)
             {
                 Encoding enc = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+                KeepSaveFile(relPath);
                 _writableStorage.SaveText(relPath, content ?? string.Empty, enc);
                 RecordDiagnostic("IO", $"SAVETEXT -> '{relPath}' ({(content ?? string.Empty).Length:N0} chars)");
             }
@@ -385,11 +417,13 @@ public sealed partial class EmueraEngine
                 rel = "emuera.log";
             }
 
+            KeepMemoryFile(_memoryTextFiles, rel);
             _memoryTextFiles[rel] = content;
             if (_writableStorage is not null)
             {
                 var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
                 byte[] bytes = [.. utf8Bom.GetPreamble(), .. utf8Bom.GetBytes(content)];
+                KeepSaveFile(rel);
                 _writableStorage.WriteAllBytes(rel, bytes);
                 RecordDiagnostic("IO", $"OUTPUTLOG -> '{rel}'");
             }

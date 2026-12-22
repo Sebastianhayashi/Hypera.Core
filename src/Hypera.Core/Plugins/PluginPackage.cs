@@ -68,7 +68,42 @@ public sealed class PluginPackage
         ManifestBytes = manifestBytes;
         Bytecode = bytecode;
         Problems = problems;
-        Fingerprint = Convert.ToHexStringLower(SHA256.HashData(bytecode));
+        Fingerprint = ComputeFingerprint(manifest, bytecode);
+    }
+
+    // The code, and then each part of plugin.json that changes what runs. A part that a plugin has nothing of is left
+    // out, so that a new kind of part changes no other plugin's fingerprint.
+    private static string ComputeFingerprint(PluginManifest manifest, byte[] bytecode)
+    {
+        using var content = new MemoryStream();
+        using var writer = new BinaryWriter(content);
+        writer.Write(bytecode);
+
+        if (!manifest.Instructions.IsEmpty)
+        {
+            writer.Write("instructions");
+            writer.Write(manifest.Instructions.Length);
+            foreach (PluginInstruction instruction in manifest.Instructions
+                .OrderBy(static i => i.Signature.Name.ToUpperInvariant(), StringComparer.Ordinal))
+            {
+                writer.Write(instruction.Signature.Name.ToUpperInvariant());
+                writer.Write((byte)instruction.Signature.ReturnKind);
+                writer.Write(instruction.Signature.IsVariadic);
+                writer.Write(instruction.IsForm);
+                writer.Write(instruction.Signature.Parameters.Length);
+                foreach (ExtensionParameter parameter in instruction.Signature.Parameters)
+                {
+                    writer.Write((byte)parameter.Kind);
+                    writer.Write(parameter.IsOptional);
+                }
+
+                writer.Write(instruction.Handler);
+                writer.Write(instruction.Group ?? string.Empty);
+            }
+        }
+
+        writer.Flush();
+        return Convert.ToHexStringLower(SHA256.HashData(content.GetBuffer().AsSpan(0, (int)content.Length)));
     }
 
     public string Location { get; }
@@ -77,7 +112,10 @@ public sealed class PluginPackage
     public PluginVersion Version => Manifest.Version;
     public BytecodeModule Module { get; }
 
-    /// <summary>Lowercase hexadecimal SHA-256 of the code: of <c>plugin.heb</c>, or of the module compiled from a folder.</summary>
+    /// <summary>
+    /// Lowercase hexadecimal SHA-256 of what runs: <c>plugin.heb</c>, or the module compiled from a folder, and the
+    /// instructions of <c>plugin.json</c> in any order. Name, author, version, priority and layout do not count.
+    /// </summary>
     public string Fingerprint { get; }
 
     /// <summary>Warnings found while opening.</summary>
@@ -96,7 +134,26 @@ public sealed class PluginPackage
     /// Opens a plugin as <see cref="Open(string)"/> does and, for a folder, also gives the compiler's information
     /// messages, such as the names that are looked up in the game. For tools that check a plugin for its author.
     /// </summary>
-    public static PluginLoadResult Check(string path) => Open(path, keepInformation: true);
+    public static PluginLoadResult Check(string path)
+    {
+        PluginLoadResult result = Open(path, keepInformation: true);
+        if (result.Package is not { } package)
+        {
+            return result;
+        }
+
+        // The text form of a save has no place for these.
+        IEnumerable<Diagnostic> notKept = package.Module.StaticVariables
+            .Where(static v => v.IsSavedata && !BuiltinVariableCatalog.CaseInsensitive.ContainsKey(v.Name)
+                && (v.ValueKind == VariableValueKind.Str && v.Dimensions.Length >= 2
+                    || v.ValueKind == VariableValueKind.Int && v.Dimensions.Length >= 3))
+            .Select(v => PluginProblems.Warning(
+                "HPX1140",
+                result.Location,
+                "A text save does not keep '{0}': 3-D numbers and 2-D or 3-D strings are kept only by binary saves.",
+                v.Name));
+        return result with { Problems = PluginProblems.Limit([.. result.Problems, .. notKept], result.Location) };
+    }
 
     private static PluginLoadResult Open(string path, bool keepInformation)
     {
