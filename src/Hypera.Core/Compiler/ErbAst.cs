@@ -76,7 +76,14 @@ public sealed record KeywordSubscriptExpr(
     int DimensionIndex,
     ExprNode KeyStringExpr,
     SourceSpan Span)
-    : ExprNode(VariableValueKind.Int, Span);
+    : ExprNode(VariableValueKind.Int, Span)
+{
+    /// <summary>
+    /// <see cref="DimensionIndex"/> is the position of the subscript, resolved as the compiler resolves it for a
+    /// known game. Set in plugin units.
+    /// </summary>
+    public bool ByPosition { get; init; }
+}
 
 public sealed record VariableAccessExpr(
     ResolvedVariable Variable,
@@ -164,6 +171,12 @@ public sealed class ResolvedVariable
     public bool IsByRef { get; init; }
     public string? OwnerFunctionName { get; init; }
     public string? AssociatedCsvNameTable { get; init; }
+
+    /// <summary>
+    /// Built-in variable seen by a plugin unit: its size, its index names and its contents belong to a game
+    /// that is not known at compile time.
+    /// </summary>
+    public bool IsSetByGame { get; init; }
 
     /// <summary>
     /// True if this dynamic scalar local is promoted directly to a <see cref="Runtime.CallFrame"/> register.

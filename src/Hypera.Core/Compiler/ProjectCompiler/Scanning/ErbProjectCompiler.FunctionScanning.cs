@@ -418,7 +418,11 @@ public sealed partial class ErbProjectCompiler
                 || sizeVal <= 0
                 || sizeVal > 1_000_000)
             {
-                diagnostics.ReportError("ERA1515", $"Invalid size in '#{directive}': expected positive constant integer.", span, fn.FilePath, null, [directive]);
+                if (!constantFolder.ReportGameValue(diagnostics, span, fn.FilePath))
+                {
+                    diagnostics.ReportError("ERA1515", $"Invalid size in '#{directive}': expected positive constant integer.", span, fn.FilePath, null, [directive]);
+                }
+
                 return;
             }
 

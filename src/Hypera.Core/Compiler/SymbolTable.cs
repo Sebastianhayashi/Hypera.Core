@@ -32,6 +32,14 @@ public sealed record CompilerExternalContext
     /// <summary>Compile without knowing the game.</summary>
     public bool IsPluginUnit { get; init; }
 
+    /// <summary>A plugin unit takes nothing from a game, whatever the caller filled in.</summary>
+    internal CompilerExternalContext WithoutGameData() => new()
+    {
+        IsPluginUnit = true,
+        IsDebugMode = IsDebugMode,
+        Features = Features,
+    };
+
     public static CompilerExternalContext FromGameData(GameData gameData, bool ignoreCase = true, bool isDebugMode = false)
     {
         ArgumentNullException.ThrowIfNull(gameData);
@@ -869,6 +877,7 @@ public sealed partial class SymbolTable
                 IsCalc = spec.IsCalc,
                 IsReadOnly = spec.IsReadOnly,
                 AssociatedCsvNameTable = spec.AssociatedCsvNameTable,
+                IsSetByGame = _external.IsPluginUnit,
             };
 
             _staticVariables.Add(resolved);

@@ -109,9 +109,15 @@ public sealed partial class ErbProjectCompiler
             external = CompilerExternalContext.FromGameData(loadedGameData, _options.IgnoreCase);
         }
 
+        if (external.IsPluginUnit)
+        {
+            external = external.WithoutGameData();
+            loadedGameData = null;
+        }
+
         ConfigLoadResult config = _configOverride ?? ConfigLoader.Default.Load(vfs);
         GameBaseData gameBase = loadedGameData?.GameBase
-            ?? (vfs.FileExists("csv/GameBase.csv")
+            ?? (!external.IsPluginUnit && vfs.FileExists("csv/GameBase.csv")
                 ? CsvGameDataLoader.ParseGameBase(vfs.ReadAllText("csv/GameBase.csv"))
                 : GameBaseData.Default);
 
@@ -125,7 +131,9 @@ public sealed partial class ErbProjectCompiler
             gameBase,
             lexer,
             exprParser,
-            lazyGameDataProvider: loadedGameData is null ? () => CsvGameDataLoader.Default.Load(vfs, _options) : null,
+            lazyGameDataProvider: loadedGameData is null && !external.IsPluginUnit
+                ? () => CsvGameDataLoader.Default.Load(vfs, _options)
+                : null,
             preloadedGameData: loadedGameData);
         var erhCompiler = new ErhCompiler(symbols, lexer, exprParser, constantFolder);
         var moduleBuilder = new ModuleEmitBuilder(symbols);
