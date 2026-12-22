@@ -22,7 +22,7 @@ Cross-platform, 100% instance-isolated `.NET 10` compiler, register virtual mach
 
 Layout: a 28-byte header, the extension area, then the sections below in a fixed order.
 
-The extension area is a `u32` section count followed, per section, by a 4-byte ASCII tag, `u16` flags (bit 0: required), `u16` section version, `u64` payload length and the payload, all little-endian. A reader refuses a required section whose tag or version it does not know, naming it, and skips an optional one. It checks this and the feature names before it decodes anything else.
+The extension area is a `u32` section count followed, per section, by a 4-byte ASCII tag, `u16` flags (bit 0: required), `u16` section version, `u64` payload length and the payload, all little-endian. A reader refuses a required section whose tag or version it does not know, naming it, and skips an optional one. It checks this and the feature names before it decodes anything else. A file has at most 1024 sections and 4096 feature names, flag bits 1 to 15 are ignored, and a known tag that appears twice is refused.
 
 | Tag | Content | Written |
 | --- | --- | --- |

@@ -3,7 +3,7 @@ using Hypera.Persistence;
 using Hypera.Runtime;
 using Hypera.VirtualFs;
 
-namespace Hypera.Core.Tests.Persistence;
+namespace Hypera.Tests.Persistence;
 
 /// <summary>
 /// A folder of frozen <c>.heb</c> samples that every later engine must load and run with the same result. Each

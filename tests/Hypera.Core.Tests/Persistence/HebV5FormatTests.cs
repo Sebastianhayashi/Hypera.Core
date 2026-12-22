@@ -12,7 +12,7 @@ using Hypera.Runtime;
 using Hypera.VirtualFs;
 using Hypera.Tests.Compiler;
 
-namespace Hypera.Core.Tests.Persistence;
+namespace Hypera.Tests.Persistence;
 
 public sealed class HebV5FormatTests : IDisposable
 {
@@ -158,23 +158,27 @@ public sealed class HebV5FormatTests : IDisposable
         Assert.Equal(host.Module.CompilerOptions, peeked);
     }
 
-    [Fact]
-    public void MissingFeatureAndUnknownRequiredSection_AreNamed_BeforeAnUnknownOpCodeIsSeen()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MissingFeatureAndUnknownRequiredSection_AreNamed_BeforeAnUnknownOpCodeIsSeen(bool compact)
     {
-        BytecodeModule plain = Compile();
+        BytecodeModule plain = Compile(options: CompilerOptions.Default with { CompactInstructions = compact });
+        var verified = new BytecodeReadOptions { VerifyBytecode = true };
         ImmutableArray<Instruction> instructions = plain.Instructions.SetItem(0, plain.Instructions[0] with { Op = (OpCode)60_000 });
         byte[] unknownOp = BytecodeSerializer.Serialize(Copy(plain, instructions: instructions));
-        var opcodeOnly = Assert.Throws<InvalidDataException>(() => BytecodeSerializer.Deserialize(unknownOp.AsSpan()));
+        var opcodeOnly = Assert.Throws<InvalidDataException>(() => BytecodeSerializer.Deserialize(unknownOp.AsSpan(), verified));
         Assert.Null(opcodeOnly.InnerException);
 
         BytecodeCompatibilityException feature = Refusal(
-            BytecodeSerializer.Serialize(Copy(plain, features: ["time-travel"], instructions: instructions)));
+            BytecodeSerializer.Serialize(Copy(plain, features: ["time-travel"], instructions: instructions)),
+            verified);
         Assert.Equal((BytecodeIncompatibility.MissingFeature, "time-travel"), (feature.Reason, feature.Name));
 
         foreach (ushort version in new ushort[] { 1, 2 })
         {
             string tag = version == 1 ? "HOOK" : "EXTI";
-            BytecodeCompatibilityException section = Refusal(Inject(unknownOp, Section(tag, required: true, version, [0])));
+            BytecodeCompatibilityException section = Refusal(Inject(unknownOp, Section(tag, required: true, version, [0])), verified);
             Assert.Equal((BytecodeIncompatibility.UnknownRequiredSection, tag), (section.Reason, section.Name));
         }
     }
@@ -225,8 +229,10 @@ public sealed class HebV5FormatTests : IDisposable
         BytecodeCompatibilityException refusal = Refusal(WithVersion(BytecodeSerializer.Serialize(Compile()), version));
 
         Assert.Equal((reason, version), (refusal.Reason, refusal.FoundVersion));
-        // Outer hosts match this text.
-        Assert.StartsWith($"Unsupported .heb bytecode format version {version}.", refusal.Message);
+        // Outer hosts match this text to ask for repackaging, which would be wrong advice for a newer file.
+        Assert.Equal(
+            reason == BytecodeIncompatibility.VersionTooOld,
+            refusal.Message.StartsWith($"Unsupported .heb bytecode format version {version}.", StringComparison.Ordinal));
         string[] localized = ["en", "ja", "zh-CN"];
         Assert.Equal(3, localized.Select(c => refusal.FormatMessage(HyperaLocalizer.Default, c))
             .Where(m => m != refusal.Message && m.Contains(version.ToString(), StringComparison.Ordinal))
@@ -357,5 +363,66 @@ public sealed class HebV5FormatTests : IDisposable
         using HyperaGameHost host = LoadModule(BytecodeSerializer.Deserialize(heb.AsSpan()));
 
         Assert.Contains("7 7", Run(host));
+    }
+
+    [Fact]
+    public void GameSavedAndCharacterVariablesWithBuiltinNames_SurviveSaveStates()
+    {
+        var vfs = new CompilerMemoryVfs()
+            .AddFile("ERB/HEAD.ERH", "#DIM SAVEDATA MYSAVE\n#DIM CHARADATA MYCHARA\n")
+            .AddFile(
+                "ERB/MAIN.ERB",
+                "@SYSTEM_TITLE\nADDVOIDCHARA\nMYSAVE = 7\nMYCHARA:0:0 = 9\nINPUT\nPRINTFORML {MYSAVE} {MYCHARA:0:0} {GETVAR(\"FLAG\")} {GETVAR(\"CFLAG:0:0\")}\nQUIT\n");
+        BytecodeModule compiled = new ErbProjectCompiler(CompilerOptions.Default).CompileProject(vfs, throwOnError: true).Module;
+        ImmutableArray<VariableSlotDescriptor> variables =
+        [
+            .. compiled.StaticVariables
+                .Where(v => v.Name is not ("FLAG" or "CFLAG"))
+                .Select(v => v.Name switch
+                {
+                    "MYSAVE" => v with { Name = "FLAG" },
+                    "MYCHARA" => v with { Name = "CFLAG" },
+                    _ => v,
+                }),
+        ];
+        BytecodeModule module = BytecodeSerializer.Deserialize(
+            BytecodeSerializer.Serialize(Copy(compiled, variables: variables)).AsSpan());
+
+        using HyperaGameHost host = LoadModule(module);
+        Run(host);
+        Assert.True(host.Engine.Status == EngineStepStatus.WaitingInput, host.Engine.FaultException?.ToString());
+        using var state = host.Engine.CaptureSaveState();
+        byte[] saved = SaveStateCodec.Serialize(state);
+
+        using HyperaGameHost restored = LoadModule(module);
+        SaveStateRestoreResult result = restored.Engine.ImportSaveState(saved);
+        Assert.True(result.Succeeded, result.ErrorMessage);
+
+        foreach (EmueraEngine engine in new[] { host.Engine, restored.Engine })
+        {
+            engine.SubmitInput(new InputResponse(engine.PendingInputRequest!.GenerationId, IntValue: 0));
+            for (int i = 0; i < 30 && engine.Status is EngineStepStatus.Running or EngineStepStatus.Yielded; i++)
+            {
+                engine.Step(500_000);
+            }
+
+            Assert.Contains("7 9 7 9", string.Join('\n', engine.ConsoleBuffer.GetAllPlainTextLines()));
+        }
+    }
+
+    [Fact]
+    public void GameConstants_AreToldApartFromBuiltinConstants_ByTheirInitializer()
+    {
+        var vfs = new CompilerMemoryVfs()
+            .AddFile("ERB/HEAD.ERH", "#DIM CONST ZERO = 0\n#DIMS CONST EMPTY = \"\"\n#DIM CONST ZEROS = 0, 0\n")
+            .AddFile("ERB/MAIN.ERB", Script);
+        CompilerOptions release = CompilerOptions.Default with { OptimizationProfile = BytecodeOptimizationProfile.Release };
+        BytecodeModule module = BytecodeSerializer.Deserialize(BytecodeSerializer.Serialize(
+            new ErbProjectCompiler(release).CompileProject(vfs, throwOnError: true).Module).AsSpan());
+
+        Assert.Equal(
+            ["EMPTY", "ZERO", "ZEROS"],
+            module.StaticVariables.Where(static v => v.IsGameDefined).Select(static v => v.Name).Order(StringComparer.Ordinal));
+        Assert.Contains(module.StaticVariables, static v => v.Scope == VariableScopeKind.Constant && !v.IsGameDefined);
     }
 }

@@ -1,7 +1,7 @@
 using Xunit;
 using System.Runtime.CompilerServices;
 
-namespace Hypera.Core.Tests.Persistence;
+namespace Hypera.Tests.Persistence;
 
 public sealed class HebCorpusTests
 {

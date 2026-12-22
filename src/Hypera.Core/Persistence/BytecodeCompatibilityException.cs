@@ -56,18 +56,19 @@ public sealed class BytecodeCompatibilityException : Exception
         return HyperaLocalizer.FormatTemplateSafe(template, [argument]);
     }
 
-    // The outer hosts recognise version refusals by the "Unsupported .heb bytecode format version N" prefix.
+    // The outer hosts recognise an old file by the "Unsupported .heb bytecode format version N" prefix and then ask
+    // for repackaging, so a newer file must not start that way.
     internal static InvalidDataException ForVersion(ushort found)
     {
         bool tooOld = found < BytecodeModuleHeader.LowestReadableVersion;
-        string advice = tooOld
-            ? $"This Hypera reads HEB v{BytecodeModuleHeader.LowestReadableVersion} and later. The author must repackage the game with a newer Hypera."
-            : $"This Hypera reads up to HEB v{BytecodeModuleHeader.CurrentVersion}. This file needs a newer Hypera.";
+        string message = tooOld
+            ? $"Unsupported .heb bytecode format version {found}. This Hypera reads HEB v{BytecodeModuleHeader.LowestReadableVersion} and later. The author must repackage the game with a newer Hypera."
+            : $"This .heb file uses bytecode format version {found}, and this Hypera reads up to HEB v{BytecodeModuleHeader.CurrentVersion}. It needs a newer Hypera.";
         return Wrap(
             tooOld ? BytecodeIncompatibility.VersionTooOld : BytecodeIncompatibility.VersionTooNew,
             found,
             null,
-            $"Unsupported .heb bytecode format version {found}. {advice}");
+            message);
     }
 
     internal static InvalidDataException ForFeature(ushort version, string feature) =>
