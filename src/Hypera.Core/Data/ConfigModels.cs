@@ -150,10 +150,10 @@ public enum ReduceArgumentOnLoadFlag
 
 public enum DisplayWarningFlag
 {
-    IGNORE,
-    LATER,
-    ONCE,
-    DISPLAY,
+    IGNORE = 0,
+    LATER = 1,
+    ONCE = 2,
+    DISPLAY = 3,
 }
 
 public enum TextEditorType
