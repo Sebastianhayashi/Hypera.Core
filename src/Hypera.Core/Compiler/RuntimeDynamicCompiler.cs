@@ -59,7 +59,7 @@ public sealed partial class RuntimeDynamicCompiler : IDynamicEvaluator
         _module = module;
         _options = module.CompilerOptions;
         _symbols = symbols ?? CreateSharedSymbolTable(module, externalContext);
-        _lexer = new ErbLexer(_options, isDebugMode: true, _symbols.TryGetMacroTokens);
+        _lexer = new ErbLexer(_options, isDebugMode: true, _symbols.TryGetMacroTokens) { LimitsMacroTotal = false };
         _exprParser = new ExpressionParser(_symbols)
         {
             AllowDeferredMissingFunctions = true,
