@@ -188,6 +188,10 @@ public sealed class UserFunctionSymbol
     public Dictionary<string, int> DollarLabels { get; init; } = null!;
     public Dictionary<string, SourceSpan> DollarLabelSpans { get; init; } = null!;
     public List<PreprocessedLine> BodyLines { get; } = [];
+
+    /// <summary>Whether the body may ask <c>HPR_ARGCOUNT</c>. Also set for a function that is known only compiled.</summary>
+    public bool CountsArguments { get; set; }
+
     public List<PreprocessedLine> RawParamLines { get; } = [];
     public ImmutableArray<ErbToken> RawHeaderParamTokens { get; set; } = [];
 
@@ -382,6 +386,31 @@ public sealed partial class SymbolTable
             : ScopedVarForbiddenKeywordsCaseInsensitive.Contains(identifier) && identifier.ToUpperInvariant() == identifier;
 
     public bool IsMacroDefined(string name) => _macros.ContainsKey(name);
+
+    private string[]? _countingMacros;
+
+    /// <summary>Whether a line of script may call <c>HPR_ARGCOUNT</c>, by name or through a macro.</summary>
+    internal bool MayCountArguments(ReadOnlySpan<char> line)
+    {
+        if (line.Contains("HPR_ARGCOUNT", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Macros are complete before any body is read, and hardly ever one of them asks.
+        _countingMacros ??= [.. _macros
+            .Where(static m => m.Value.ReplacementTokens.Any(static t => t.ToString().Contains("HPR_ARGCOUNT", StringComparison.OrdinalIgnoreCase)))
+            .Select(static m => m.Key)];
+        foreach (string name in _countingMacros)
+        {
+            if (line.Contains(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public ImmutableArray<ErbToken>? TryGetMacroTokens(string name) =>
         _macros.TryGetValue(name, out DefineMacroSymbol? sym) ? sym.ReplacementTokens : null;

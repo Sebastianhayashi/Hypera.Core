@@ -206,7 +206,7 @@ public sealed partial class ErbProjectCompiler
 
         // Provision frame-dynamic LOCAL / LOCALS / ARG / ARGS (and LOCALF / ARGF if enabled) so scripts like
         // "FOR LOCAL, 0, CHARANUM ... NEXT" work out-of-the-box without polluting static variable slots.
-        FunctionStaticDefaultSizes defaults = targetModule.DefaultFunctionStaticSizes;
+        FunctionStaticDefaultSizes defaults = (owner?.Package.Module ?? targetModule).DefaultFunctionStaticSizes;
         ProvisionTransientLocalArray(fn, "LOCAL", VariableValueKind.Int, fn.ExplicitLocalSize > 0 ? fn.ExplicitLocalSize : Math.Max(100, Math.Min(1000, defaults.Local)));
         ProvisionTransientLocalArray(fn, "LOCALS", VariableValueKind.Str, fn.ExplicitLocalsSize > 0 ? fn.ExplicitLocalsSize : Math.Max(100, Math.Min(1000, defaults.Locals)));
         ProvisionTransientLocalArray(fn, "ARG", VariableValueKind.Int, Math.Max(16, Math.Min(100, defaults.Arg)));

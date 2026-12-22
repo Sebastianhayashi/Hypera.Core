@@ -37,6 +37,11 @@ namespace Hypera.Persistence;
 /// Additions need a feature name (<see cref="BytecodeFeatures"/>) or a new section. Reserved values and reserved
 /// bits are refused, so that a later engine can give them a meaning.
 /// </para>
+/// <para>
+/// Free for later: 8 header flags, 1,024 sections, 4,096 features, 16-bit opcodes (the highest is 0x0142), 1 flag of
+/// static variables, 2 flags of parameters and inline locals, 4 event flags, 3 option bits and 1 value kind. Used up:
+/// option flags, scopes, function flags and return kinds; more of these needs a feature and a section.
+/// </para>
 /// </remarks>
 public static partial class BytecodeSerializer
 {
