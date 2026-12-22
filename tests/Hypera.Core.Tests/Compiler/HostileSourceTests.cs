@@ -136,6 +136,19 @@ public sealed class HostileSourceTests
     }
 
     [Fact]
+    public void MacroBombSpreadOverManyLines_IsAnError()
+    {
+        string lines = Repeat("A = BIG\n", 2_000);
+
+        Assert.Contains(Problems(("#DEFINE BIG 1" + Repeat("+1", 50_000) + "\n", "@SYSTEM_TITLE\n" + lines)), d => d.Code == "ERA1127");
+    }
+
+    [Fact]
+    public void OrdinaryMacroUse_HasNoTotalLimit() => Assert.Empty(Problems((
+        "#DEFINE SUM 1" + Repeat("+A", 100) + "\n",
+        "@SYSTEM_TITLE\n" + Repeat("R = SUM\n", 25_000))));
+
+    [Fact]
     public void DoublingTextConstants_StopAtTheLimit()
     {
         var header = new StringBuilder("#DIMS CONST K0 = \"0123456789\"\n");

@@ -123,8 +123,7 @@ public sealed partial class ErbProjectCompiler
 
         var symbols = new SymbolTable(_options, external);
         var preprocessor = new ErbPreprocessor(_options, external.IsDebugMode, external.RenameDictionary);
-        // The total over all lines guards the player against a stranger's plugin; a game may use macros freely.
-        var lexer = new ErbLexer(_options, external.IsDebugMode, symbols.TryGetMacroTokens) { LimitsMacroTotal = external.IsPluginUnit };
+        var lexer = new ErbLexer(_options, external.IsDebugMode, symbols.TryGetMacroTokens);
         var exprParser = new ExpressionParser(symbols);
         var constantFolder = new CompileTimeConstantFolder(
             symbols,

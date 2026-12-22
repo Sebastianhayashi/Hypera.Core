@@ -18,8 +18,13 @@ public static class CompileLimits
     /// <summary>Tokens of one line, macros expanded.</summary>
     public const int MaxLineTokens = 500_000;
 
-    /// <summary>Tokens that <c>#DEFINE</c> may add to one compilation, beyond the ones written.</summary>
+    /// <summary>
+    /// Tokens that macros add to one compilation, counting on each line only those past
+    /// <see cref="FreeMacroTokensPerLine"/>.
+    /// </summary>
     public const int MaxMacroTokens = 4_000_000;
+
+    public const int FreeMacroTokensPerLine = 1_000;
 
     /// <summary>A longer constant text is not folded and is built when the script runs.</summary>
     public const int MaxFoldedStringLength = 1 << 20;

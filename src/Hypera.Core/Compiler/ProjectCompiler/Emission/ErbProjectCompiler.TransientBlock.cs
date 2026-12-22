@@ -31,7 +31,7 @@ public sealed partial class ErbProjectCompiler
         int fileId = moduleBuilder.SourceMap.GetOrAddFile(virtualPath);
 
         var preprocessor = new ErbPreprocessor(_options, isDebugMode, symbols.External.RenameDictionary);
-        var lexer = new ErbLexer(_options, isDebugMode, symbols.TryGetMacroTokens) { LimitsMacroTotal = false };
+        var lexer = new ErbLexer(_options, isDebugMode, symbols.TryGetMacroTokens);
         var exprParser = new ExpressionParser(symbols);
         var configPlaceholder = new ConfigLoadResult(
             _options,

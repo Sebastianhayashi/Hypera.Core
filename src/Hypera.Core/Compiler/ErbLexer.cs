@@ -104,18 +104,23 @@ public sealed partial class ErbLexer
     private int _lineTokens;
     private int _macroTokens;
 
-    /// <summary>
-    /// On while a plugin compiles. A running game reads text for as long as it runs, and a large game may use
-    /// macros more often than any total allows.
-    /// </summary>
-    internal bool LimitsMacroTotal { get; init; }
+    /// <summary>Off for the lexer of a running game, which reads text for as long as the game runs.</summary>
+    internal bool LimitsMacroTotal { get; init; } = true;
 
-    private void BeginLine() => _lineTokens = 0;
+    private int _lineMacroTokens;
+
+    private void BeginLine() => _lineTokens = _lineMacroTokens = 0;
 
     private void CountMacroTokens(int added)
     {
         CountLineToken(added);
-        if (LimitsMacroTotal && (_macroTokens += added) > CompileLimits.MaxMacroTokens)
+
+        // Only what is far above the use of macros in a game counts, so that no game reaches the total by its size.
+        int before = _lineMacroTokens;
+        _lineMacroTokens += added;
+        int heavy = Math.Max(0, _lineMacroTokens - CompileLimits.FreeMacroTokensPerLine)
+            - Math.Max(0, before - CompileLimits.FreeMacroTokensPerLine);
+        if (LimitsMacroTotal && (_macroTokens += heavy) > CompileLimits.MaxMacroTokens)
         {
             throw new TooManyMacroTokensException();
         }
