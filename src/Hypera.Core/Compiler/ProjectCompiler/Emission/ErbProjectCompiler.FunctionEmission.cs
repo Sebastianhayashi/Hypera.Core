@@ -398,7 +398,7 @@ public sealed partial class ErbProjectCompiler
                 // Like CALL, a wrong use of an instruction is not put off until the line runs.
                 isDeferrableStatement = !extension.IsStatement;
                 index++;
-                CompileExtensionStatement(extension, rawAfterKw, line, col1Based, kw.Length, lineSpan);
+                CompileExtensionStatement(extension, rawAfterKw, line, col1Based, kw.Length, lineSpan, line.CreateSpan(leadSkip + kw.Length, 1));
                 return;
             }
 

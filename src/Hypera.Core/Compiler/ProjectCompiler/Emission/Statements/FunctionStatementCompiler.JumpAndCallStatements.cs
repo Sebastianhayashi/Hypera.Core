@@ -335,6 +335,7 @@ public sealed partial class ErbProjectCompiler
                 return;
             }
 
+            ReportConstantGameTarget(nameForm, lineSpan);
             ImmutableArray<ExprNode?> callArgs = ParseCallRawArgsList(line, rawArgs, argCol + argsOffset, targetFn: null, lineSpan);
 
             if (isTryC)
@@ -783,6 +784,7 @@ public sealed partial class ErbProjectCompiler
                     out int argsOff))
                 {
                     StrFormExpr form = ParseFormString(rawFormTarget, fl, fArgCol, fSpan, trimOuterSpaces: true);
+                    ReportConstantGameTarget(form, fSpan);
                     ImmutableArray<ExprNode?> callArgs = ParseCallRawArgsList(fl, rawArgs, fArgCol + argsOff, targetFn: null, fSpan);
                     items.Add((form, callArgs, fSpan));
                 }

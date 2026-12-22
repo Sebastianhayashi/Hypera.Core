@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Hypera.Bytecode;
 using Hypera.Compiler;
 using Hypera.Configuration;
@@ -61,9 +62,9 @@ public sealed class ExtensionDeclarationTests
     private static string Output(EmueraEngine engine) => string.Join("\n", engine.ConsoleBuffer.GetAllPlainTextLines());
 
     /// <summary>Runs until the first extension instruction and returns what a plugin would be given.</summary>
-    private static (string Name, object?[] Arguments) FirstCall(string erb, CompilerOptions? options = null)
+    private static (string Name, object?[] Arguments) FirstCall(string erb, CompilerOptions? options = null, string erh = Declarations)
     {
-        CompilationResult compiled = CompileClean(erb, options: options);
+        CompilationResult compiled = CompileClean(erb, erh, options);
         (EmueraEngine engine, EngineStepStatus status) = Run(compiled);
         Assert.Equal(EngineStepStatus.Faulted, status);
         CallFrame frame = engine.CallStack[^1];
@@ -244,7 +245,7 @@ public sealed class ExtensionDeclarationTests
     [InlineData("#HPR_INSTR FOO()\n#HPR_FUNC FOO()", "ERA1916", 11)]
     [InlineData("#HPR_INSTR FOO(STR a)\n#HPR_INSTR FOO(FORM a)", "ERA1916", 12)]
     [InlineData("#DEFINE FOO 1\n#HPR_INSTR FOO()", "ERA1918", 12)]
-    [InlineData("#HPR_INSTR FOO()\n#DIM FOO", "ERA1919", 12)]
+    [InlineData("#HPR_INSTR FOO()\n#DIM FOO", "ERA1919", null)]
     [InlineData("#DEFINE HPR_X 1", "ERA1915", null)]
     [InlineData("#DIM HPR_X", "ERA1915", null)]
     public void WrongDeclaration_IsReportedWhereItIsWrong(string erh, string code, int? column)
@@ -316,12 +317,237 @@ public sealed class ExtensionDeclarationTests
         AssertLocalized(error);
     }
 
-    [Fact]
-    public void InstructionStatement_IsForbiddenInsideAnExpressionFunction()
+    /// <summary>
+    /// Stands in for the linker: every extension call goes to the script function named after the instruction.
+    /// </summary>
+    private static CompilationResult CompileBound(string erb, string erh, CompilerOptions? options = null)
     {
-        CompilationResult result = Compile(Declarations, "@MAIN\nRETURN\n@F\n#FUNCTION\nUNUSED\nRETURNF 1\n");
+        CompilationResult compiled = CompileClean(erb, erh, options);
+        Instruction[] code = ImmutableCollectionsMarshal.AsArray(compiled.Module.Instructions)!;
+        for (int i = 0; i < code.Length; i++)
+        {
+            if (code[i].Op == OpCode.CallExtension)
+            {
+                string handler = compiled.Module.ExtensionImports[code[i].Immediate].Signature.Name + "_IMPL";
+                code[i] = code[i] with { Op = OpCode.Call, Immediate = compiled.Module.Functions.First(f => f.Name == handler).FunctionId };
+            }
+        }
 
-        Assert.Contains(result.Diagnostics, d => d.Code == "ERA1540" && d.Severity == DiagnosticSeverity.Error);
+        return compiled;
+    }
+
+    private static void Answer(EmueraEngine engine, long value)
+    {
+        engine.SubmitInput(new InputResponse(engine.PendingInputRequest!.GenerationId, IntValue: value));
+        engine.Step(10_000);
+    }
+
+    private const string WaitingHandler = """
+        @F
+        #FUNCTION
+        ASK
+        RETURNF RESULT * 2
+
+        @ASK_IMPL
+        #HPR_EXPORT
+        INPUT
+        RETURN RESULT + 1
+        """;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AHandlerThatWaits_InsideAnExpressionFunction_SuspendsTheGame(bool release)
+    {
+        CompilerOptions options = release
+            ? new CompilerOptions { OptimizationProfile = BytecodeOptimizationProfile.Release, IgnoreUncalledFunction = true, CompactInstructions = true }
+            : new CompilerOptions();
+        CompilationResult compiled = CompileBound(
+            "@MAIN\n#HPR_EXPORT\nX = 1000 + F()\nPRINTFORML X={X} RESULT={RESULT}\nRETURN\n" + WaitingHandler, "#HPR_INSTR ASK()", options);
+
+        (EmueraEngine engine, EngineStepStatus status) = Run(compiled);
+        Assert.Equal(EngineStepStatus.WaitingInput, status);
+        byte[] saved = engine.ExportSaveState();
+        (EmueraEngine restored, _) = Run(compiled);
+        SaveStateRestoreResult restore = restored.ImportSaveState(saved);
+        Assert.True(restore.Succeeded, restore.ErrorMessage);
+
+        foreach (EmueraEngine each in new[] { engine, restored })
+        {
+            Answer(each, 20);
+            // The handler's RETURN writes RESULT, F reads it, and MAIN sees it too.
+            Assert.Contains("X=1042 RESULT=21", Output(each));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResultIsReadAgainAfterAnExpressionFunctionRanAnInstruction(bool release)
+    {
+        CompilerOptions options = release
+            ? new CompilerOptions { OptimizationProfile = BytecodeOptimizationProfile.Release, CompactInstructions = true }
+            : new CompilerOptions();
+        CompilationResult compiled = CompileBound(
+            """
+            @MAIN
+            #HPR_EXPORT
+            RESULT = 100
+            X = RESULT + F() + RESULT
+            PRINTFORML X={X}
+            RETURN
+            @F
+            #FUNCTION
+            FIVE
+            RETURNF 1
+            @FIVE_IMPL
+            #HPR_EXPORT
+            RETURN 5
+            """,
+            "#HPR_INSTR FIVE()",
+            options);
+
+        Assert.Contains("X=106", Output(Run(compiled).Engine));
+    }
+
+    [Theory]
+    [InlineData("PRINTFORML %STRFORM(\"{F()}\")%")]
+    [InlineData("PRINTFORML {GETMETH(\"F\")}")]
+    public void AWaitInAValueThatIsNeededAtOnce_IsAnError(string statement)
+    {
+        CompilationResult compiled = CompileBound(
+            "@MAIN\n#HPR_EXPORT\nIF 0\nX = F()\nENDIF\n" + statement + "\nRETURN\n" + WaitingHandler, "#HPR_INSTR ASK()");
+
+        (EmueraEngine engine, EngineStepStatus status) = Run(compiled);
+
+        Assert.Equal(EngineStepStatus.Faulted, status);
+        Assert.Contains("'@F'", engine.FaultException!.Message);
+        Assert.Null(engine.PendingInputRequest);
+    }
+
+    [Fact]
+    public void AWaitInTheDebugConsole_IsAnError_AndTheGameKeepsItsOwnWait()
+    {
+        CompilationResult compiled = CompileBound(
+            "@MAIN\n#HPR_EXPORT\nINPUT\nPRINTFORML GOT={RESULT}\nRETURN\n@KEEP\n#HPR_EXPORT\nX = F()\n" + WaitingHandler, "#HPR_INSTR ASK()");
+        (EmueraEngine engine, _) = Run(compiled);
+        InputRequest asked = engine.PendingInputRequest!;
+
+        bool evaluated = engine.TryEvaluateDebugExpression("F()", out string answer);
+
+        Assert.False(evaluated);
+        Assert.Contains("'@F'", answer);
+        Assert.Equal(EngineStepStatus.WaitingInput, engine.Status);
+        Assert.Equal(asked, engine.PendingInputRequest);
+        Answer(engine, 7);
+        Assert.Contains("GOT=7", Output(engine));
+    }
+
+    [Theory]
+    [InlineData("SAY @\"n{A % 3}\", hello", "n1", "hello")]
+    [InlineData("SAY @\"n{A % 3}\", LOCALS", "n1", "LOCALS")]
+    [InlineData("SAY \\@ A > 1 ? yes, sir # no \\@, hello", "yes, sir", "hello")]
+    [InlineData("SAY \"a;b\", x, y ; z", "a;b", "x, y ; z")]
+    [InlineData("SAY MIN(1, 2) == 1 ? \"a\" # \"b\", t", "a", "t")]
+    public void FormText_BeginsWhereTheNextArgumentWouldBegin(string statement, string who, string text)
+    {
+        (_, object?[] arguments) = FirstCall($"@MAIN\nA = 7\nLOCALS = no\n{statement}\nRETURN\n");
+
+        Assert.Equal(new object?[] { who, text }, arguments);
+    }
+
+    [Fact]
+    public void AMacroThatExpandsToTwoArguments_CountsAsTwo()
+    {
+        (_, object?[] arguments) = FirstCall(
+            "@MAIN\nPAIR TWO, rest, of the line\nRETURN\n",
+            erh: "#DEFINE TWO 1, 2\n#HPR_INSTR PAIR(INT a, INT b, FORM text)");
+
+        Assert.Equal(new object?[] { 1L, 2L, "rest, of the line" }, arguments);
+    }
+
+    [Theory]
+    [InlineData("CALLF EF(6)")]
+    [InlineData("TRYCALLF EF(6)")]
+    public void CallF_KnowsDeclaredFunctions(string statement)
+    {
+        (string name, object?[] arguments) = FirstCall($"@MAIN\n{statement}\nRETURN\n", erh: "#HPR_FUNC EF(INT a)");
+
+        Assert.Equal("EF", name);
+        Assert.Equal(new object?[] { 6L }, arguments);
+    }
+
+    [Theory]
+    [InlineData("EA(1)", "ERA1506")]
+    [InlineData("EA\u30001", "ERA1505")]
+    public void AWrongSeparator_IsReportedAtItsColumn(string statement, string code)
+    {
+        CompilationResult result = Compile(
+            "#HPR_INSTR EA(INT a)", $"@MAIN\n  {statement}\nRETURN\n", new CompilerOptions { SystemAllowFullSpace = false });
+
+        Diagnostic error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((code, 2, 5), (error.Code, error.Span.StartLine, error.Span.StartColumn));
+        AssertLocalized(error);
+    }
+
+    [Fact]
+    public void ExtensionNames_DoNotDependOnCase()
+    {
+        var caseSensitive = new CompilerOptions { IgnoreCase = false };
+
+        CompilationResult same = CompileClean("@MAIN\nea 1\nEa 2\nRETURN\n", "#HPR_INSTR EA(INT a)\n#HPR_INSTR ea(INT a)", caseSensitive);
+
+        Assert.True(Assert.Single(same.Module.ExtensionImports).IsUsed);
+    }
+
+    [Theory]
+    [InlineData("#HPR_INSTR EA(INT a)\n#HPR_INSTR ea(STR a)", "ERA1916")]
+    [InlineData("#HPR_INSTR print()", "ERA1917")]
+    [InlineData("#HPR_INSTR local()", "ERA1917")]
+    [InlineData("#HPR_INSTR EA()\n#DIM ea", "ERA1919")]
+    [InlineData("#DEFINE ea 1\n#HPR_INSTR EA()", "ERA1918")]
+    public void ExtensionNames_ClashWithoutRegardToCase(string erh, string code)
+    {
+        CompilationResult result = Compile(erh, "@MAIN\nRETURN\n", new CompilerOptions { IgnoreCase = false });
+
+        Assert.Equal(code, Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error).Code);
+    }
+
+    [Fact]
+    public void AVariableWithTheNameOfAnInstruction_IsReportedAtTheVariable()
+    {
+        CompilationResult result = Compile("#HPR_INSTR FOO()\n\n#DIM FOO", "@MAIN\nRETURN\n");
+
+        Diagnostic error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("ERA1919", 3), (error.Code, error.Span.StartLine));
+    }
+
+    [Theory]
+    [InlineData("PRINTFORML \"%F()%\"", "#FUNCTIONS\nRETURNF \"1\"")]
+    [InlineData("PRINTFORML say \"{F() % 2}, {F()}", "#FUNCTION\nRETURNF 1")]
+    [InlineData("LOCALS = %@\"<%F()%>\"%\nPRINTFORML %LOCALS%", "#FUNCTIONS\nRETURNF \"1\"")]
+    [InlineData("PRINTFORML \"\\@ 1 ? %F()% # no \\@\"", "#FUNCTIONS\nRETURNF \"1\"")]
+    public void AFunctionNamedOnlyInQuotedFormText_KeepsItsBody(string statement, string function)
+    {
+        CompilationResult compiled = CompileClean(
+            $"@MAIN\n#HPR_EXPORT\n{statement}\nRETURN\n@F\n{function}\n", "", new CompilerOptions { IgnoreUncalledFunction = true });
+
+        (EmueraEngine engine, EngineStepStatus status) = Run(compiled);
+
+        Assert.True(status != EngineStepStatus.Faulted, engine.FaultException?.Message);
+        Assert.Contains("1", Output(engine));
+    }
+
+    [Theory]
+    [InlineData("#DIMS CONST ASKED = \"EA\"", "ASKED")]
+    [InlineData("#DIMS CONST ASKED = \"x\", \"EA\"", "ASKED:1")]
+    [InlineData("#DEFINE ASKED \"EA\"", "ASKED")]
+    [InlineData("", "\"E\" + \"A\"")]
+    public void AskingForAConstantName_CountsAsUse(string erh, string argument)
+    {
+        CompilationResult result = CompileClean($"@MAIN\nA = HPR_HASINSTR({argument})\nRETURN\n", "#HPR_INSTR EA()\n" + erh);
+
+        Assert.True(Assert.Single(result.Module.ExtensionImports).IsUsed);
     }
 
     [Theory]

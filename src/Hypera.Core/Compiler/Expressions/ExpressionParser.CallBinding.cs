@@ -80,6 +80,11 @@ public sealed partial class ExpressionParser
                 [name]);
         }
 
+        if (ctx.OnMissingFunction is null)
+        {
+            _symbols.ReportGameFunction(name, callSpan, ctx.FilePath, ctx.Diagnostics);
+        }
+
         return new UserMethodCallExpr(
             name,
             TargetFunctionId: -1,
@@ -323,6 +328,21 @@ public sealed partial class ExpressionParser
                 if (canFold && TryFoldBuiltinMethod(spec.Kind, resolvedArgs, callSpan, ctx.ActiveFunction, out ExprNode? folded))
                 {
                     return folded!;
+                }
+
+                if (spec.Kind is BuiltinMethodKind.GETNUM or BuiltinMethodKind.GETNUMB
+                    && resolvedArgs is [_, StrLiteralExpr keyword, ..])
+                {
+                    string? variable = resolvedArgs[0] switch
+                    {
+                        VariableAccessExpr { Variable.IsSetByGame: true } access => access.Variable.Name,
+                        StrLiteralExpr named => named.Value,
+                        _ => null,
+                    };
+                    if (variable is not null)
+                    {
+                        _symbols.ReportGameName(keyword.Value, variable, keyword.Span, ctx.FilePath, ctx.Diagnostics);
+                    }
                 }
 
                 return new BuiltinMethodCallExpr(spec, resolvedArgs, callSpan);

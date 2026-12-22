@@ -45,7 +45,8 @@ public sealed partial class ErbProjectCompiler
             }
 
             bool ignoreFuncCase = _options.IgnoreCase && !_options.CompatiFunctionNoIgnoreCase;
-            if (BuiltinMethodCatalog.TryGet(rawName, ignoreFuncCase, _options.SkiaRealNumericProfile, out BuiltinMethodSpec? bm) && bm is not null)
+            if ((BuiltinMethodCatalog.TryGet(rawName, ignoreFuncCase, _options.SkiaRealNumericProfile, out BuiltinMethodSpec? bm) && bm is not null)
+                || (_symbols.TryGetExtension(rawName, out ExtensionDeclaration extension) && !extension.IsStatement))
             {
                 CompileBareMethodCallStatement(rawName, argSpan[rawName.Length..], line, argCol, lineSpan);
                 return;
@@ -97,6 +98,7 @@ public sealed partial class ErbProjectCompiler
             // A plugin unit expects to call functions that only the game has.
             if (_symbols.External.IsPluginUnit)
             {
+                _symbols.ReportGameFunction(arguments[^1], span, _fn.FilePath, _diagnostics);
                 return;
             }
 
@@ -187,6 +189,7 @@ public sealed partial class ErbProjectCompiler
                 return;
             }
 
+            ReportConstantGameTarget(nameForm, lineSpan);
             ImmutableArray<ExprNode?> callArgs = ParseCallRawArgsList(line, rawArgs, argCol + argsOffset, targetFn: null, lineSpan);
 
             var mark = _emitter.MarkTempRegs();
@@ -278,6 +281,15 @@ public sealed partial class ErbProjectCompiler
             _emitter.ReleaseTempRegs(mark);
         }
 
+        /// <summary>A FORM target without placeholders that the unit does not define names a function of the game.</summary>
+        private void ReportConstantGameTarget(StrFormExpr nameForm, SourceSpan span)
+        {
+            if (TryExtractConstantCallFormTarget(nameForm, out string name) && _symbols.TryResolveCallableFunction(name) is null)
+            {
+                _symbols.ReportGameFunction(name, span, _fn.FilePath, _diagnostics);
+            }
+        }
+
         private void CompileCallEvent(ReadOnlySpan<char> argSpan, SourceSpan lineSpan)
         {
             if (_fn.IsEvent)
@@ -291,6 +303,11 @@ public sealed partial class ErbProjectCompiler
             {
                 _diagnostics.ReportError("ERA1619", "Missing event name after 'CALLEVENT'.", lineSpan, _fn.FilePath);
                 return;
+            }
+
+            if (!_symbols.TryGetFunctionsByName(evName, out _))
+            {
+                _symbols.ReportGameFunction(evName, lineSpan, _fn.FilePath, _diagnostics);
             }
 
             int poolIdx = _module.InternString(evName);
