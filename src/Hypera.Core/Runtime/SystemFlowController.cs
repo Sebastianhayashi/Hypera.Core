@@ -164,8 +164,6 @@ public sealed partial class SystemFlowController
     /// </summary>
     public void EnterSaveOrLoadDialog(bool isSave, bool fromOpening)
     {
-        // The screen waits for the player, and what it keeps to return to must be a script that can go on.
-        _engine.RefuseWaitInSynchronousCall();
         if (!fromOpening)
         {
             _suspendedModalState = _engine.CaptureSuspendedSystemSnapshot(State, CurrentPhase);
