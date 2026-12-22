@@ -19,7 +19,27 @@ public sealed record PluginLoadResult(
     string Location,
     PluginPackage? Package,
     string? Id,
-    ImmutableArray<Diagnostic> Problems);
+    ImmutableArray<Diagnostic> Problems)
+{
+    /// <summary>The file a problem is about, as seen from where <see cref="Location"/> is.</summary>
+    public string PathOf(Diagnostic problem)
+    {
+        string? file = problem.FilePath;
+        bool onDisk = Directory.Exists(Location);
+        if (string.IsNullOrEmpty(file) || file == Location)
+        {
+            return Location;
+        }
+
+        // The manifest is named together with the folder already, a script only from inside it.
+        if (file != PluginPackage.ManifestPath(Location) && !Path.IsPathRooted(file))
+        {
+            file = Location.TrimEnd('/', '\\') + "/" + file;
+        }
+
+        return onDisk ? file.Replace('/', Path.DirectorySeparatorChar) : file;
+    }
+}
 
 /// <summary>A validated, compiled plugin.</summary>
 public sealed class PluginPackage
