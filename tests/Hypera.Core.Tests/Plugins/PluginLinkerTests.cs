@@ -340,4 +340,71 @@ public sealed class PluginLinkerTests : IDisposable
 
         Assert.Equal("5 1\n[]\n[7]\n0\n", Run(host));
     }
+
+    [Fact]
+    public void PluginVariables_StartFromTheirDeclarations_AndBelongToOneSessionOnly()
+    {
+        PluginPackage alice = _kit.Plugin(
+            "alice.state",
+            """
+            @H
+            #DIM OWN = 4, 5
+            LOCAL:3 ++
+            OWN:0 ++
+            SEEN ++
+            PRINTFORML {SEEN} {OWN:0} {OWN:1} {LOCAL:3}
+            REPEAT 3
+            REND
+            """,
+            ["STEP()=H"],
+            "#DIM SEEN = 10\n");
+        const string Script = "@MAIN\nSTEP\nSTEP\nRESETDATA\nSTEP\nPRINTFORML {COUNT}\n";
+        using HyperaGameHost one = Game(Script, "#HPR_INSTR STEP()\n", [alice]);
+        using HyperaGameHost two = Game(Script, "#HPR_INSTR STEP()\n", [alice]);
+
+        string first = Run(one);
+
+        Assert.StartsWith("11 5 5 1\n12 6 5 2\n11 ", first);
+        Assert.EndsWith("\n3\n", first);
+        Assert.Equal(first, Run(two));
+    }
+
+    [Fact]
+    public void ErrorInPluginCode_IsReportedInThePluginsSource_AndTheSideConsoleSeesThePluginsNames()
+    {
+        PluginPackage alice = _kit.Plugin(
+            "alice.fail",
+            "@H\n#DIM IDX\nMINE = 7\nINPUT\nIDX = 100000000\nPRINTFORML {FLAG:IDX}\n",
+            ["BOOM()=H"],
+            "#DIM MINE\n");
+        using HyperaGameHost host = Game("@MAIN\nBOOM\n", "#HPR_INSTR BOOM()\n", [alice]);
+
+        Assert.Equal(EngineStepStatus.WaitingInput, Start(host));
+        SideConsoleExecutionResult console = host.Engine.ExecuteSideConsole("PRINTFORML {MINE} %__FUNCTION__%");
+        host.Engine.SubmitInput(new InputResponse(host.Engine.PendingInputRequest!.GenerationId, IntValue: 0));
+        EngineStepStatus status = host.Engine.Step(10_000);
+
+        Assert.True(console.Success, console.ErrorMessage);
+        Assert.Contains("7 H", console.OutputText);
+        Assert.Equal(EngineStepStatus.Faulted, status);
+        Assert.Equal(6, host.Engine.GetSourceStackTrace()[0].LineNo);
+        Assert.Contains("main.ERB", host.Engine.GetSourceStackTrace()[0].VirtualPath);
+    }
+
+    [Fact]
+    public void Plugin_WhoseNamesCollideWithTheGame_IsLeftOutWithAReason()
+    {
+        PluginPackage alice = _kit.Plugin("alice", "@H\nPRINTL alice\n", ["HI()=H"]);
+        using HyperaGameHost host = Game(
+            "@MAIN\nPRINTFORML {HPR_HASINSTR(\"HI\")}\nCALL ALICE!H\n@alice!H\nPRINTL the game's own\n",
+            "#HPR_INSTR HI()\n",
+            [alice],
+            CompilerOptions.Default with { IgnoreUncalledFunction = false });
+
+        Assert.Equal("0\nthe game's own\n", Run(host));
+        PluginBinding binding = Assert.Single(host.Binding.Plugins);
+        Assert.Equal(PluginBindingState.LeftOut, binding.State);
+        Assert.Contains(binding.Notes, n => n.Code == "HPX2102");
+        Assert.Same(host.GameModule, host.Module);
+    }
 }
