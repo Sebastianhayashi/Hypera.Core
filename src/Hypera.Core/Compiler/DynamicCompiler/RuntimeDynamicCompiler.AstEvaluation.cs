@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.Text;
 using Hypera.Bytecode;
@@ -91,7 +92,7 @@ public sealed partial class RuntimeDynamicCompiler
                 IVariableStore vars = engine.RequireVariablesInterface();
                 if (!vars.TryResolveKeywordIndex(kw.VariableName, kw.DimensionIndex, key, out long idx))
                 {
-                    throw new KeyNotFoundException($"Keyword '{key}' was not found for '{kw.VariableName}' dimension {kw.DimensionIndex}.");
+                    throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_keyword_dimension", key, kw.VariableName, kw.DimensionIndex));
                 }
 
                 return idx;
@@ -203,8 +204,8 @@ public sealed partial class RuntimeDynamicCompiler
                 OperatorKind.Plus => BitConverter.DoubleToInt64Bits(l + r),
                 OperatorKind.Minus => BitConverter.DoubleToInt64Bits(l - r),
                 OperatorKind.Multiply => BitConverter.DoubleToInt64Bits(l * r),
-                OperatorKind.Divide => r == 0.0 ? throw new DivideByZeroException("Real division by zero.") : BitConverter.DoubleToInt64Bits(l / r),
-                OperatorKind.Modulo => r == 0.0 ? throw new DivideByZeroException("Real modulo by zero.") : BitConverter.DoubleToInt64Bits(l % r),
+                OperatorKind.Divide => r == 0.0 ? throw new DivideByZeroException(EngineText.Of("diag.runtime.real_division_by_zero")) : BitConverter.DoubleToInt64Bits(l / r),
+                OperatorKind.Modulo => r == 0.0 ? throw new DivideByZeroException(EngineText.Of("diag.runtime.real_modulo_by_zero")) : BitConverter.DoubleToInt64Bits(l % r),
                 OperatorKind.Less => l < r ? 1L : 0L,
                 OperatorKind.LessEqual => l <= r ? 1L : 0L,
                 OperatorKind.Greater => l > r ? 1L : 0L,
@@ -224,8 +225,8 @@ public sealed partial class RuntimeDynamicCompiler
             OperatorKind.Plus => unchecked(lhs + rhs),
             OperatorKind.Minus => unchecked(lhs - rhs),
             OperatorKind.Multiply => unchecked(lhs * rhs),
-            OperatorKind.Divide => rhs == 0L ? throw new DivideByZeroException("Integer division by zero.") : (lhs == long.MinValue && rhs == -1L ? long.MinValue : lhs / rhs),
-            OperatorKind.Modulo => rhs == 0L ? throw new DivideByZeroException("Integer modulo by zero.") : (lhs == long.MinValue && rhs == -1L ? 0L : lhs % rhs),
+            OperatorKind.Divide => rhs == 0L ? throw new DivideByZeroException(EngineText.Of("diag.runtime.division_by_zero")) : (lhs == long.MinValue && rhs == -1L ? long.MinValue : lhs / rhs),
+            OperatorKind.Modulo => rhs == 0L ? throw new DivideByZeroException(EngineText.Of("diag.runtime.modulo_by_zero")) : (lhs == long.MinValue && rhs == -1L ? 0L : lhs % rhs),
             OperatorKind.ShiftLeft => lhs << (int)rhs,
             OperatorKind.ShiftRight => lhs >> (int)rhs,
             OperatorKind.Less => lhs < rhs ? 1L : 0L,

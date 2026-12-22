@@ -9,6 +9,13 @@ namespace Hypera.Runtime;
 
 public sealed partial class EmueraEngine
 {
+    /// <summary>
+    /// The language of the user of this engine, such as <c>en</c>, <c>ja</c> or <c>zh-CN</c>: what the engine says
+    /// while the game runs is in it. Null takes the default of the whole program,
+    /// <see cref="HyperaLocalizer.CurrentLocale"/> of <see cref="HyperaLocalizer.Default"/>. A script cannot read it.
+    /// </summary>
+    public string? Language { get; set; }
+
     /// <summary>Read by the <c>HPR_ENV_*</c> variables.</summary>
     public HyperaEnvironment HostEnvironment { get; set; } = HyperaEnvironment.Unknown;
 
@@ -76,12 +83,8 @@ public sealed partial class EmueraEngine
     /// <summary>The fault for running an extension instruction that nothing serves.</summary>
     internal static InvalidOperationException UnboundExtension(string name, Diagnostic? reason = null)
     {
-        string message = HyperaLocalizer.Default.Format(
-            "diag.runtime.extension_unbound",
-            null,
-            "No plugin serves the extension instruction '{0}'.",
-            name);
-        return new(reason is { } why ? message + " " + why.FormatMessage(HyperaLocalizer.Default) : message);
+        string message = EngineText.Of("diag.runtime.extension_unbound", name);
+        return new(reason is { } why ? message + " " + why.FormatMessage(HyperaLocalizer.Default, EngineText.Language) : message);
     }
 
     internal InvalidOperationException UnboundExtension(Plugins.PluginUnit? importer, int importIndex)

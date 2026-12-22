@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Collections.Immutable;
 using Hypera.Bytecode;
 using Hypera.Diagnostics;
@@ -19,6 +20,7 @@ public sealed partial class RuntimeDynamicCompiler
         int maxInstructions = 200_000,
         bool captureUndoCheckpoint = true)
     {
+        using var language = EngineText.Use(engine?.Language);
         ArgumentNullException.ThrowIfNull(engine);
         if (string.IsNullOrWhiteSpace(code))
         {

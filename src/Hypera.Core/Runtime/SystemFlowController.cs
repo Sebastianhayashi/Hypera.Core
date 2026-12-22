@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using Hypera.Bytecode;
 using Hypera.Compiler;
 
@@ -50,12 +51,12 @@ public sealed partial class SystemFlowController
     {
         if (phase == SystemPhaseKind.Unknown)
         {
-            throw new InvalidOperationException("Unknown BEGIN system phase.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.unknown_begin"));
         }
 
         if (!isForceBegin && _engine.IsInsideMethodFunction())
         {
-            throw new InvalidOperationException($"Cannot execute BEGIN {phase} inside a #FUNCTION/#FUNCTIONS method (use FORCE_BEGIN if intended).");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.begin_in_method", phase));
         }
 
         if (phase is SystemPhaseKind.Quit or SystemPhaseKind.QuitAndRestart or SystemPhaseKind.ForceQuit or SystemPhaseKind.ForceQuitAndRestart)
@@ -80,7 +81,7 @@ public sealed partial class SystemFlowController
             SystemPhaseKind.AfterTrain => SystemFlowState.AfterTrainBegin,
             SystemPhaseKind.AblUp => SystemFlowState.AblUpBegin,
             SystemPhaseKind.TurnEnd => SystemFlowState.TurnEndBegin,
-            _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, $"Unsupported BEGIN phase '{phase}'."),
+            _ => throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.unsupported_begin", phase)),
         };
 
         _suspendedModalState = null;
@@ -101,7 +102,7 @@ public sealed partial class SystemFlowController
             "AFTERTRAIN" => SystemPhaseKind.AfterTrain,
             "ABLUP" => SystemPhaseKind.AblUp,
             "TURNEND" => SystemPhaseKind.TurnEnd,
-            _ => throw new InvalidOperationException($"Unknown BEGIN system phase keyword '{phaseKeyword}'."),
+            _ => throw new InvalidOperationException(EngineText.Of("diag.runtime.unknown_begin_keyword", phaseKeyword)),
         };
 
         BeginPhase(kind, isForceBegin);
@@ -180,7 +181,7 @@ public sealed partial class SystemFlowController
     {
         if (!_engine.LoadFromSlot(saveSlot))
         {
-            throw new InvalidOperationException($"Failed to load save slot {saveSlot}.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.load_slot_failed", saveSlot));
         }
 
         _suspendedModalState = null;
@@ -250,7 +251,7 @@ public sealed partial class SystemFlowController
         {
             if (++safetyGuard > 4096)
             {
-                throw new InvalidOperationException("SystemFlowController exceeded transition safety limit without yielding or pushing a script frame.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.system_flow_limit"));
             }
 
             switch (State)
@@ -289,7 +290,7 @@ public sealed partial class SystemFlowController
                     State = SystemFlowState.ShopAfterShowShop;
                     if (!_engine.TryPushNamedFunction("SHOW_SHOP"))
                     {
-                        throw new InvalidOperationException("Required Era system function '@SHOW_SHOP' was not found.");
+                        throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_show_shop"));
                     }
 
                     break;
@@ -359,7 +360,7 @@ public sealed partial class SystemFlowController
                     State = SystemFlowState.NormalScript;
                     if (!_engine.TryPushEventGroup("EVENTEND"))
                     {
-                        throw new InvalidOperationException("Required Era event function '@EVENTEND' was not found.");
+                        throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_eventend"));
                     }
 
                     break;
@@ -369,7 +370,7 @@ public sealed partial class SystemFlowController
                     State = SystemFlowState.AblUpAfterShowJuel;
                     if (!_engine.TryPushNamedFunction("SHOW_JUEL"))
                     {
-                        throw new InvalidOperationException("Required Era system function '@SHOW_JUEL' was not found.");
+                        throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_show_juel"));
                     }
 
                     break;
@@ -378,7 +379,7 @@ public sealed partial class SystemFlowController
                     State = SystemFlowState.AblUpAfterShowSelect;
                     if (!_engine.TryPushNamedFunction("SHOW_ABLUP_SELECT"))
                     {
-                        throw new InvalidOperationException("Required Era system function '@SHOW_ABLUP_SELECT' was not found.");
+                        throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_show_ablup"));
                     }
 
                     break;
@@ -397,7 +398,7 @@ public sealed partial class SystemFlowController
                     State = SystemFlowState.NormalScript;
                     if (!_engine.TryPushEventGroup("EVENTTURNEND"))
                     {
-                        throw new InvalidOperationException("Required Era event function '@EVENTTURNEND' was not found.");
+                        throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_eventturnend"));
                     }
 
                     break;

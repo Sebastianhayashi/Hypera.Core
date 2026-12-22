@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Data;
 using System.Xml;
 using Hypera.Bytecode;
@@ -587,7 +588,7 @@ public sealed partial class VariableStore
             DataTableSaveStateEntry e = entries[i];
             if (DataTables.FromXml(e.Name, e.SchemaXml, e.DataXml) == 0L)
             {
-                throw new InvalidDataException($"Failed to restore DataTable '{e.Name}' from save state XML.");
+                throw new InvalidDataException(EngineText.Of("diag.runtime.datatable_restore", e.Name));
             }
 
             if (DataTables.TryGetTable(e.Name) is { } dt)

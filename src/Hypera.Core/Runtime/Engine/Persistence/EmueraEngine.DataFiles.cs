@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.IO.Enumeration;
 using System.Text;
@@ -36,13 +37,13 @@ public sealed partial class EmueraEngine
 
             if (!vars.TryResolveExistingSlot(ScopedVariableName(rawName.Trim()), out int slotId))
             {
-                throw new KeyNotFoundException($"SAVEVAR: unknown variable '{rawName}'.");
+                throw new KeyNotFoundException(EngineText.Of("diag.runtime.savevar_unknown", rawName));
             }
 
             VariableSlotStorage slot = vars.GetSlotOrThrow(slotId);
             if (slot.IsCharaData || slot.IsConst || slot.CalcKind != BuiltinCalcKind.None)
             {
-                throw new InvalidOperationException($"SAVEVAR: variable '{slot.Name}' cannot be saved with SAVEVAR.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.savevar_not_saveable", slot.Name));
             }
 
             snap.Variables[slot.Name] = PackSlotToSaveValue(slot);
@@ -107,12 +108,12 @@ public sealed partial class EmueraEngine
         {
             if ((uint)idx >= (uint)chars.Count)
             {
-                throw new ArgumentOutOfRangeException(nameof(charaIndices), $"SAVECHARA: character index {idx} is out of range [0..{chars.Count}).");
+                throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.savechara_index", idx, chars.Count));
             }
 
             if (!seen.Add(idx))
             {
-                throw new InvalidOperationException($"SAVECHARA: duplicate character index {idx}.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.savechara_duplicate", idx));
             }
 
             snap.Characters.Add(BuildCharacterSaveData(chars, idx));

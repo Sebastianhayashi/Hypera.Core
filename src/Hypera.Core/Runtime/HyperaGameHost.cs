@@ -149,6 +149,9 @@ public sealed class HyperaGameLoadOptions
     /// </summary>
     public IDatabaseBackendFactory? DatabaseBackendFactory { get; init; }
 
+    /// <summary>Sets <see cref="EmueraEngine.Language"/> of the new engine.</summary>
+    public string? Language { get; init; }
+
     /// <summary>
     /// When true (default), loads precompiled embedded <c>.heb</c> bytecode from <c>.hep</c> archives if present.
     /// </summary>
@@ -710,6 +713,7 @@ public sealed class HyperaGameHost : IDisposable
         // 5. Populate CSV tables, VariableSize overrides, STR.CSV, _Replace.csv, Chara*.csv, ERD, VarExt, and #DIM initializers
         Report(progress, 96, "Applying game data tables...");
         engine.HostEnvironment = opts.HostEnvironment ?? HyperaEnvironment.Unknown;
+        engine.Language = opts.Language;
         engine.Binding = binding;
         engine.ConfigureConfigValues(config.RawValues);
         engine.ApplyGameData(gameData);

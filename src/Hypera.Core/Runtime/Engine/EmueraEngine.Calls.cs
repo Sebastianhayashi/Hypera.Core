@@ -36,11 +36,7 @@ public sealed partial class EmueraEngine
     /// <summary>The fault for a plugin that needs a game function which the game keeps to itself, or null.</summary>
     internal Exception? NotOpened(Plugins.PluginUnit? asker, string name) =>
         asker is not null && _functionsByName.TryGetValue(name, out int functionId) && IsClosedTo(asker, Module.Functions[functionId])
-            ? new KeyNotFoundException(HyperaLocalizer.Default.Format(
-                "diag.runtime.not_opened",
-                null,
-                "The game did not open '@{0}' to plugins. The game has to add #HPR_EXPORT under the header of that function.",
-                Module.Functions[functionId].Name))
+            ? new KeyNotFoundException(EngineText.Of("diag.runtime.not_opened", Module.Functions[functionId].Name))
             : null;
 
     /// <summary>
@@ -66,11 +62,7 @@ public sealed partial class EmueraEngine
                     Status = status;
                     PendingInputRequest = request;
                     _pendingScriptInputMeta = meta;
-                    throw new InvalidOperationException(HyperaLocalizer.Default.Format(
-                        "diag.runtime.wait_in_synchronous_call",
-                        null,
-                        "'@{0}' waited for input, but a run-time string, GETMETH or the debug console needs its value at once.",
-                        Module.Functions[(int)call.Immediate].Name));
+                    throw new InvalidOperationException(EngineText.Of("diag.runtime.wait_in_synchronous_call", Module.Functions[(int)call.Immediate].Name));
                 }
 
                 if (step is EngineStepStatus.Faulted or EngineStepStatus.Completed)
@@ -78,6 +70,11 @@ public sealed partial class EmueraEngine
                     break;
                 }
             }
+        }
+        catch (Exception ex) when (_callStack.Count > depthBefore && _callStack[^1].Owner is not null)
+        {
+            // Told here, while the frame of the plugin that knows the line is still there.
+            throw AttributeToPlugin(ex);
         }
         finally
         {
@@ -196,7 +193,7 @@ public sealed partial class EmueraEngine
 
         if (_functionsByName.ContainsKey(eventName))
         {
-            throw new InvalidOperationException($"CALLEVENT cannot target non-event function '@{eventName}'.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.callevent_not_event", eventName));
         }
     }
 
@@ -241,7 +238,7 @@ public sealed partial class EmueraEngine
                     return;
                 }
 
-                throw new InvalidOperationException($"Function kind mismatch calling '@{targetName}'.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.function_kind_mismatch", targetName));
             }
 
             caller.ActiveCatchTargetPc = null;
@@ -259,7 +256,7 @@ public sealed partial class EmueraEngine
                     return;
                 }
 
-                throw new InvalidOperationException($"Cannot CALL event function '@{targetName}' unless CompatiCallEvent is enabled.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.cannot_call_event", targetName));
             }
 
             if (!isMethodCall)
@@ -285,7 +282,7 @@ public sealed partial class EmueraEngine
         if (!isTry)
         {
             throw NotOpened(caller.Owner, targetName)
-                ?? new KeyNotFoundException($"Target function '@{targetName}' was not found.");
+                ?? new KeyNotFoundException(EngineText.Of("diag.runtime.function_not_found", targetName));
         }
 
         if (caller.ActiveCatchTargetPc is int catchPc)
@@ -435,7 +432,7 @@ public sealed partial class EmueraEngine
 
         if (SharpPluginHost is null)
         {
-            throw new NotSupportedException($"No external CALLSHARP plugin host registered for method '{methodName}'.");
+            throw new NotSupportedException(EngineText.Of("diag.runtime.no_callsharp_host", methodName));
         }
 
         var w = new VmBuiltinExecutor.CallWindow(this, caller, insn);

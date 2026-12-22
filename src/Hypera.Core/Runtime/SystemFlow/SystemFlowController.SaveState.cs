@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Text;
 using Hypera.Bytecode;
 using Hypera.Persistence;
@@ -615,7 +616,7 @@ internal static class SaveStateCallStackMapper
             {
                 if (vars is null)
                 {
-                    throw new InvalidOperationException($"Cannot rebind global reference '{liveRef.Name}' without a VariableStore.");
+                    throw new InvalidOperationException(EngineText.Of("diag.runtime.rebind_no_store", liveRef.Name));
                 }
 
                 StringComparer cmp = vars.CompilerOptions.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -632,7 +633,7 @@ internal static class SaveStateCallStackMapper
 
                 if (slot is null)
                 {
-                    throw new InvalidDataException($"Cannot rebind #DIM REF '{liveRef.Name}': target global slot {target.SlotId} ('{target.SlotName}') does not exist.");
+                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_global", liveRef.Name, target.SlotId, target.SlotName));
                 }
 
                 if (ls.ValueKind != VariableValueKind.Str)
@@ -651,13 +652,13 @@ internal static class SaveStateCallStackMapper
             {
                 if ((uint)target.FrameIndex >= (uint)restoredFrames.Count)
                 {
-                    throw new InvalidDataException($"Cannot rebind #DIM REF '{liveRef.Name}': frame index {target.FrameIndex} out of bounds.");
+                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_frame", liveRef.Name, target.FrameIndex));
                 }
 
                 FrameLocalStorage[] targetLocals = restoredFrames[target.FrameIndex].LocalSlots;
                 if ((uint)target.LocalSlotIndex >= (uint)targetLocals.Length)
                 {
-                    throw new InvalidDataException($"Cannot rebind #DIM REF '{liveRef.Name}': local slot {target.LocalSlotIndex} out of bounds.");
+                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_local", liveRef.Name, target.LocalSlotIndex));
                 }
 
                 FrameLocalStorage owner = targetLocals[target.LocalSlotIndex];
@@ -677,7 +678,7 @@ internal static class SaveStateCallStackMapper
             {
                 if (vars is null)
                 {
-                    throw new InvalidOperationException($"Cannot rebind character reference '{liveRef.Name}' without a VariableStore.");
+                    throw new InvalidOperationException(EngineText.Of("diag.runtime.rebind_no_store_character", liveRef.Name));
                 }
 
                 StringComparer cmp = vars.CompilerOptions.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -695,13 +696,13 @@ internal static class SaveStateCallStackMapper
                     }
                     else
                     {
-                        throw new InvalidDataException($"Cannot rebind #DIM REF '{liveRef.Name}': character slot {target.SlotId} ('{target.SlotName}') does not exist.");
+                        throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_no_character_slot", liveRef.Name, target.SlotId, target.SlotName));
                     }
                 }
 
                 if ((uint)target.CharacterIndex >= (uint)chars.Count)
                 {
-                    throw new InvalidDataException($"Cannot rebind #DIM REF '{liveRef.Name}': character index {target.CharacterIndex} out of bounds.");
+                    throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_character_index", liveRef.Name, target.CharacterIndex));
                 }
 
                 if (ls.ValueKind != VariableValueKind.Str)
@@ -735,7 +736,7 @@ internal static class SaveStateCallStackMapper
             }
 
             default:
-                throw new InvalidDataException($"Unsupported BoundRefTargetKind '{target.Kind}'.");
+                throw new InvalidDataException(EngineText.Of("diag.runtime.rebind_kind", target.Kind));
         }
     }
 }

@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using Hypera.Bytecode;
 using Hypera.Compiler;
@@ -78,7 +79,7 @@ public sealed partial class SystemFlowController
         State = SystemFlowState.NormalScript;
         if (!_engine.TryPushEventGroup("EVENTFIRST"))
         {
-            throw new InvalidOperationException("Required Era event function '@EVENTFIRST' was not found.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_eventfirst"));
         }
     }
 
@@ -144,7 +145,7 @@ public sealed partial class SystemFlowController
         State = SystemFlowState.ShopAfterEventBuy;
         if (!_engine.TryPushNamedFunction("USERSHOP"))
         {
-            throw new InvalidOperationException("Required Era system function '@USERSHOP' was not found.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_usershop"));
         }
     }
 
@@ -294,7 +295,7 @@ public sealed partial class SystemFlowController
             State = SystemFlowState.TrainAfterEventComEnd;
             if (!_engine.TryPushNamedFunction("USERCOM"))
             {
-                throw new InvalidOperationException("Required Era system function '@USERCOM' was not found.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_usercom"));
             }
         }
     }
@@ -320,7 +321,7 @@ public sealed partial class SystemFlowController
         State = SystemFlowState.TrainAfterComXX;
         if (!_engine.TryPushNamedFunction($"COM{selectCom}"))
         {
-            throw new InvalidOperationException($"Required Era command function '@COM{selectCom}' was not found.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_command", selectCom));
         }
     }
 
@@ -337,7 +338,7 @@ public sealed partial class SystemFlowController
         State = SystemFlowState.TrainAfterSourceCheck;
         if (!_engine.TryPushNamedFunction("SOURCE_CHECK"))
         {
-            throw new InvalidOperationException("Required Era system function '@SOURCE_CHECK' was not found.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_source_check"));
         }
     }
 
@@ -394,7 +395,7 @@ public sealed partial class SystemFlowController
             State = SystemFlowState.AblUpAfterAblUpXX;
             if (!_engine.TryPushNamedFunction("USERABLUP"))
             {
-                throw new InvalidOperationException("Required Era system function '@USERABLUP' was not found.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.missing_userablup"));
             }
         }
     }

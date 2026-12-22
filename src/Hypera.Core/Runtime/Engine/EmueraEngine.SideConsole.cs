@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.Text;
 using Hypera.Bytecode;
@@ -16,6 +17,7 @@ public sealed partial class EmueraEngine
         int maxInstructions = 200_000,
         bool captureUndoCheckpoint = true)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         Compiler.RuntimeDynamicCompiler compiler = DynamicEvaluator as Compiler.RuntimeDynamicCompiler
             ?? new Compiler.RuntimeDynamicCompiler(Module);

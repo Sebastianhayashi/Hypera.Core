@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.Text;
 using Hypera.Bytecode;
@@ -151,6 +152,7 @@ public static class EngineVariableInspector
         string? functionName = null,
         bool captureUndoCheckpoint = true)
     {
+        using var language = EngineText.Use(engine?.Language);
         ArgumentNullException.ThrowIfNull(engine);
         if (string.IsNullOrWhiteSpace(variableName))
         {
@@ -1609,7 +1611,7 @@ public static class EngineVariableInspector
         int idx = loc.Offset + flat;
         if (loc.IntArray is null || (uint)idx >= (uint)loc.IntArray.Length)
         {
-            throw new InvalidOperationException($"Local variable '{loc.Name}' has no writable backing array at index {flat}.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.no_local_backing", loc.Name, flat));
         }
 
         loc.IntArray[idx] = value;
@@ -1620,7 +1622,7 @@ public static class EngineVariableInspector
         int idx = loc.Offset + flat;
         if (loc.StrArray is null || (uint)idx >= (uint)loc.StrArray.Length)
         {
-            throw new InvalidOperationException($"Local string variable '{loc.Name}' has no writable backing array at index {flat}.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.no_local_backing", loc.Name, flat));
         }
 
         loc.StrArray[idx] = value ?? string.Empty;

@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.IO.Enumeration;
 using System.Text;
@@ -139,6 +140,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public bool TryEvaluateDebugExpression(string expression, out string formattedResult)
     {
+        using var language = EngineText.Use(Language);
         formattedResult = string.Empty;
         if (string.IsNullOrWhiteSpace(expression))
         {

@@ -90,7 +90,7 @@ public sealed class ReplayPlayer : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_detached)
         {
-            throw new InvalidOperationException("Cannot initialize a detached ReplayPlayer.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.replay_init_detached"));
         }
 
         string actualFingerprint = _engine.ComputeModuleFingerprint();
@@ -187,10 +187,7 @@ public sealed class ReplayPlayer : IDisposable
         bool older = restore.FailureReason == SaveStateRestoreFailureReason.UnsupportedFormatVersion &&
             BinaryPrimitives.ReadUInt16LittleEndian(snapshot[4..]) < SaveStateMetadata.CurrentFormatVersion;
         return older
-            ? HyperaLocalizer.Default.Format(
-                "diag.replay_older_start_state",
-                cultureCode: null,
-                "This replay starts from a saved state made by an older Hypera, so it cannot be played.")
+            ? EngineText.Of("diag.replay_older_start_state")
             : $"Failed to restore replay initial snapshot: {restore.ErrorMessage}";
     }
 
@@ -203,7 +200,7 @@ public sealed class ReplayPlayer : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_detached)
         {
-            throw new InvalidOperationException("ReplayPlayer has been detached for live play.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.replay_detached"));
         }
 
         if (!_initialized)
@@ -358,7 +355,7 @@ public sealed class ReplayPlayer : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_detached)
         {
-            throw new InvalidOperationException("Cannot seek a detached ReplayPlayer.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.replay_seek_detached"));
         }
 
         int clampedTarget = Math.Clamp(targetInputIndex, 0, _totalInputCount);

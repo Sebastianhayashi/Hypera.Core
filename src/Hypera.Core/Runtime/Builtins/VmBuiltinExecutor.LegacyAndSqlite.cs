@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -177,7 +178,7 @@ internal static partial class VmBuiltinExecutor
         CharacterStore chars = vars.Characters;
         if ((uint)charaIdx >= (uint)chars.Count)
         {
-            throw new ArgumentOutOfRangeException(nameof(charaIdx), $"{kind}: character index {charaIdx} out of range [0..{chars.Count}).");
+            throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.character_index_for", kind, charaIdx, chars.Count));
         }
 
         (string varName, string nameVarName) = kind switch
@@ -366,7 +367,7 @@ internal static partial class VmBuiltinExecutor
     {
         if ((uint)charaIdx >= (uint)vars.Characters.Count)
         {
-            throw new ArgumentOutOfRangeException(nameof(charaIdx), $"CUPCHECK: character index {charaIdx} out of range [0..{vars.Characters.Count}).");
+            throw new ArgumentOutOfRangeException(null, EngineText.Of("diag.runtime.cupcheck_character_index", charaIdx, vars.Characters.Count));
         }
 
         if (!vars.TryResolveExistingSlot("CUP", out int cupSlot) ||

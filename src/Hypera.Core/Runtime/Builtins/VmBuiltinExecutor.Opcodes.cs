@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Runtime.CompilerServices;
 using Hypera.Bytecode;
 using Hypera.Compiler;
@@ -342,7 +343,7 @@ internal static partial class VmBuiltinExecutor
             }
 
             default:
-                throw new InvalidOperationException($"Invalid FormatStr1 print kind '{(ushort)printKind}'.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.invalid_print_kind", (ushort)printKind));
         }
     }
 

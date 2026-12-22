@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -157,7 +158,7 @@ internal static partial class VmDispatcher
                         if (rhs == 0L)
                         {
                             frame.ProgramCounter = pc;
-                            throw new DivideByZeroException("Integer division by zero in ERB script.");
+                            throw new DivideByZeroException(EngineText.Of("diag.runtime.division_by_zero"));
                         }
 
                         intRegs[insn.A] = rhs == -1L && intRegs[insn.B] == long.MinValue
@@ -172,7 +173,7 @@ internal static partial class VmDispatcher
                         if (rhs == 0L)
                         {
                             frame.ProgramCounter = pc;
-                            throw new DivideByZeroException("Integer modulo by zero in ERB script.");
+                            throw new DivideByZeroException(EngineText.Of("diag.runtime.modulo_by_zero"));
                         }
 
                         intRegs[insn.A] = rhs == -1L && intRegs[insn.B] == long.MinValue
@@ -1368,10 +1369,10 @@ internal static partial class VmDispatcher
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowInvalidJumpTableIndex(OpCode op, ushort aux, int tableIndex) =>
-        throw new IndexOutOfRangeException($"Jump table index {tableIndex} is out of range for {op} (Aux={aux}).");
+        throw new IndexOutOfRangeException(EngineText.Of("diag.runtime.jump_table_index", tableIndex, op, aux));
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowInvalidJumpTableMode(ushort aux) =>
-        throw new InvalidOperationException($"Unsupported JumpTable mode Aux={aux}. Expected 0 (dense) or 1 (sparse).");
+        throw new InvalidOperationException(EngineText.Of("diag.runtime.jump_table_mode", aux));
 }

@@ -256,7 +256,7 @@ public static partial class SaveStateCodec
                 version < CurrentFormatVersion
                     ? HyperaLocalizer.Default.Format(
                         "diag.savestate_older_version",
-                        cultureCode: null,
+                        cultureCode: EngineText.Language,
                         "This save state (.hss format {0}) was made by an older Hypera and cannot be loaded (this version reads format {1}).",
                         version.ToString(CultureInfo.InvariantCulture),
                         CurrentFormatVersion.ToString(CultureInfo.InvariantCulture))

@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using Hypera.Audio;
 using Hypera.Bytecode;
 using Hypera.Compiler;
@@ -235,9 +236,7 @@ public sealed partial class EmueraEngine : IDisposable
         IDatabaseBackendFactory? factory = _databaseBackendFactory;
         if (factory is null)
         {
-            throw new InvalidOperationException(
-                "Script invoked a SQL_* database builtin, but no IDatabaseBackendFactory was registered on this host. " +
-                "Configure HyperaGameLoadOptions.DatabaseBackendFactory or EmueraEngine.DatabaseBackendFactory.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.no_database"));
         }
 
         var context = new DatabaseBackendContext(
@@ -408,6 +407,7 @@ public sealed partial class EmueraEngine : IDisposable
     public void PushEntryFrame(FunctionDescriptor entryFunction)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        using var language = EngineText.Use(Language);
         ArgumentNullException.ThrowIfNull(entryFunction);
 
         FunctionRuntimePlan plan = GetOrCreateFunctionPlan(entryFunction);
@@ -418,6 +418,7 @@ public sealed partial class EmueraEngine : IDisposable
     public EngineStepStatus Step(int maxInstructions = 0)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        using var language = EngineText.Use(Language);
         if (Status is EngineStepStatus.WaitingInput or EngineStepStatus.Completed or EngineStepStatus.Faulted)
         {
             return Status;
@@ -450,16 +451,28 @@ public sealed partial class EmueraEngine : IDisposable
             }
             catch (Exception ex)
             {
-                FaultException = ex;
+                Exception fault = AttributeToPlugin(ex);
+                FaultException = fault;
                 Status = EngineStepStatus.Faulted;
                 FlushPendingLine();
-                RecordDiagnostic("FAULT", $"{ex.GetType().Name}: {ex.Message}", includeCallerLocation: true);
+                RecordDiagnostic("FAULT", $"{ex.GetType().Name}: {fault.Message}", includeCallerLocation: true);
                 NotifyRedrawFlush();
                 EmitSnapshotInternal(DisplayFrameReason.Faulted);
                 return Status;
             }
         }
     }
+
+    /// <summary>A fault that happens in the code of a plugin says so; one of the game stays as it is.</summary>
+    private Exception AttributeToPlugin(Exception fault) =>
+        fault is not PluginFaultException && _callStack.Count > 0 && _callStack[^1].Owner is { } plugin
+            ? new PluginFaultException(
+                fault,
+                plugin.Id,
+                plugin.Package.Version.ToString(),
+                ResolveCurrentSourceFile(),
+                ResolveCurrentSourceLine())
+            : fault;
 
     private bool TryRecoverFromPassiveDebugPrintFault(Exception ex)
     {
@@ -497,6 +510,7 @@ public sealed partial class EmueraEngine : IDisposable
     public void SubmitInput(InputResponse response)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        using var language = EngineText.Use(Language);
         ArgumentNullException.ThrowIfNull(response);
 
         if (Status != EngineStepStatus.WaitingInput || PendingInputRequest is null)
