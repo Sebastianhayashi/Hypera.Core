@@ -167,29 +167,13 @@ public sealed partial class VariableStore
     /// without mutating this store.
     /// </summary>
     internal bool CanResolveGlobalRefTarget(
-        int slotId,
         string? slotName,
         VariableValueKind expectedKind,
         VariableStoreSaveStateSnapshot incomingVariables)
     {
         bool expectStr = expectedKind == VariableValueKind.Str;
 
-        // 1. Check live/module slot by ID (only when name matches, if slotName was provided).
-        VariableSlotStorage? byId = TryGetMaterializedSlot(slotId);
-        if (byId is not null && (string.IsNullOrEmpty(slotName) || _identComparer.Equals(byId.Name, slotName)))
-        {
-            return byId.IsUndoTrackable && (byId.ValueKind == VariableValueKind.Str) == expectStr;
-        }
-
-        if (_module?.TryGetStaticDescriptor(slotId) is { } descById &&
-            (string.IsNullOrEmpty(slotName) || _identComparer.Equals(descById.Name, slotName)))
-        {
-            bool isChara = descById.IsCharaData || descById.Scope == VariableScopeKind.CharacterDim;
-            return !isChara && !descById.IsConst && CalcKindOf(descById) == BuiltinCalcKind.None &&
-                   (descById.ValueKind == VariableValueKind.Str) == expectStr;
-        }
-
-        // 2. Check by name across live/module slots.
+        // 1. Check by name across live/module slots.
         if (!string.IsNullOrEmpty(slotName))
         {
             if (TryResolveExistingSlot(slotName, out int existingId))
@@ -208,7 +192,7 @@ public sealed partial class VariableStore
                 }
             }
 
-            // 3. Check incoming dynamic/function-static slots that will be created during restore.
+            // 2. Check incoming dynamic/function-static slots that will be created during restore.
             for (int i = 0; i < incomingVariables.AllocatedSlots.Length; i++)
             {
                 VariableSlotSaveStateEntry entry = incomingVariables.AllocatedSlots[i];
@@ -218,7 +202,7 @@ public sealed partial class VariableStore
                 }
             }
 
-            // 4. Check auto-provisionable LOCAL@FUNC / ARG@FUNC / LOCALS@FUNC / ARGS@FUNC names.
+            // 3. Check auto-provisionable LOCAL@FUNC / ARG@FUNC / LOCALS@FUNC / ARGS@FUNC names.
             int atIdx = slotName.IndexOf('@');
             if (atIdx > 0)
             {
@@ -296,7 +280,14 @@ public sealed partial class VariableStore
         for (int i = 0; i < resolvedEntries.Count; i++)
         {
             (VariableSlotStorage target, VariableSlotSaveStateEntry entry) = resolvedEntries[i];
-            RestoreSlotEntry(target, entry);
+            if (entry.Owner >= 0 && (target.Dim0 != entry.Dim0 || target.Dim1 != entry.Dim1 || target.Dim2 != entry.Dim2))
+            {
+                CopyIntoNewShape(target, entry);
+            }
+            else
+            {
+                RestoreSlotEntry(target, entry);
+            }
         }
 
         // 4. Restore SFMT-19937 RNG state cleanly (leaving System.Random live stream intact).
@@ -445,64 +436,91 @@ public sealed partial class VariableStore
             IntPages: intPages,
             DenseStr: denseStr,
             StrPageCount: strPageCount,
-            StrPages: strPages);
+            StrPages: strPages,
+            Owner: slot.SlotId < Plugins.LinkedPlugins.FirstPluginSlot ? -1
+                : (_module!.Linked!.TryGetDescriptor(slot.SlotId)?.Owner ?? _module.Linked.OwnerOfFunctionStatic(slot.Name))!.Index);
     }
 
+    // Names alone say which variable a saved value belongs to. The saved number only places a slot that has to be
+    // created, so that the game numbers its run-time slots the same way again.
     private VariableSlotStorage? ResolveOrCreateSlotForRestore(VariableSlotSaveStateEntry entry)
     {
-        VariableSlotStorage? slot = FindOrCreateSlotForRestore(entry);
-
-        // An updated plugin may have changed a variable's type or size; its old values then do not fit.
-        bool otherShape = slot is not null && slot.SlotId >= Plugins.LinkedPlugins.FirstPluginSlot
-            && (slot.ValueKind != entry.ValueKind || slot.Rank != entry.Rank
-                || slot.Dim0 != entry.Dim0 || slot.Dim1 != entry.Dim1 || slot.Dim2 != entry.Dim2);
-        return otherShape ? null : slot;
-    }
-
-    private VariableSlotStorage? FindOrCreateSlotForRestore(VariableSlotSaveStateEntry entry)
-    {
-        VariableSlotStorage? existing = TryGetSlot(entry.SlotId);
-        if (existing is not null && _identComparer.Equals(existing.Name, entry.Name))
+        bool ofPlugin = entry.Owner >= 0;
+        if (TryResolveExistingSlot(entry.Name, out int id) && TryGetSlot(id) is { } slot)
         {
-            return existing;
+            return ofPlugin == (slot.SlotId >= Plugins.LinkedPlugins.FirstPluginSlot)
+                && slot.ValueKind == entry.ValueKind && slot.Rank == entry.Rank
+                    ? slot
+                    : null;
         }
 
-        if (TryResolveExistingSlot(entry.Name, out int byNameId) && TryGetSlot(byNameId) is { } byNameSlot)
-        {
-            return byNameSlot;
-        }
-
-        // A plugin's number means nothing without that plugin, and it never stands for another variable.
-        bool isPluginEntry = entry.SlotId >= Plugins.LinkedPlugins.FirstPluginSlot;
-        if (isPluginEntry && _module?.Linked?.OwnerOfFunctionStatic(entry.Name) is null)
+        // A variable of a plugin that is not linked is dropped.
+        if (!entry.IsDynamicSlot && entry.Scope != VariableScopeKind.FunctionStatic
+            || ofPlugin != (_module?.Linked?.OwnerOfFunctionStatic(entry.Name) is not null))
         {
             return null;
         }
 
-        if (entry.IsDynamicSlot || entry.Scope == VariableScopeKind.FunctionStatic)
+        int targetId = ofPlugin ? _maxPluginSlotId + 1
+            : TryGetSlot(entry.SlotId) is null ? entry.SlotId
+            : _maxSlotId + 1;
+        var storage = new VariableSlotStorage
         {
-            int targetId = isPluginEntry ? _maxPluginSlotId + 1 : existing is null ? entry.SlotId : _maxSlotId + 1;
-            var storage = new VariableSlotStorage
-            {
-                SlotId = targetId,
-                Name = entry.Name,
-                ValueKind = entry.ValueKind,
-                Scope = entry.Scope,
-                Rank = entry.Rank,
-                Dim0 = entry.Dim0,
-                Dim1 = entry.Dim1,
-                Dim2 = entry.Dim2,
-                TotalLength = entry.TotalLength,
-                IsSavedata = entry.IsSavedata,
-                IsGlobal = entry.IsGlobal,
-            };
+            SlotId = targetId,
+            Name = entry.Name,
+            ValueKind = entry.ValueKind,
+            Scope = entry.Scope,
+            Rank = entry.Rank,
+            Dim0 = entry.Dim0,
+            Dim1 = entry.Dim1,
+            Dim2 = entry.Dim2,
+            TotalLength = entry.TotalLength,
+            IsSavedata = entry.IsSavedata,
+            IsGlobal = entry.IsGlobal,
+        };
 
-            StoreSlotAt(targetId, storage, registerLocalName: true);
-            _dynamicSlotVersion++;
-            return storage;
+        StoreSlotAt(targetId, storage, registerLocalName: true);
+        _dynamicSlotVersion++;
+        return storage;
+    }
+
+    // An updated plugin keeps the shape it declares now, and takes the old values where the indexes still exist.
+    private static void CopyIntoNewShape(VariableSlotStorage target, VariableSlotSaveStateEntry entry)
+    {
+        var old = new VariableSlotStorage
+        {
+            SlotId = target.SlotId,
+            Name = entry.Name,
+            ValueKind = entry.ValueKind,
+            Scope = entry.Scope,
+        };
+        RestoreSlotEntry(old, entry);
+
+        target.ResetToUnallocatedForStateRestore();
+        if (!entry.BackingInitialized)
+        {
+            return;
         }
 
-        return existing;
+        for (int i = 0; i < Math.Min(entry.Dim0, target.Dim0); i++)
+        {
+            for (int j = 0; j < Math.Min(entry.Dim1, target.Dim1); j++)
+            {
+                for (int k = 0; k < Math.Min(entry.Dim2, target.Dim2); k++)
+                {
+                    int from = (((i * entry.Dim1) + j) * entry.Dim2) + k;
+                    int to = (((i * target.Dim1) + j) * target.Dim2) + k;
+                    if (entry.ValueKind == VariableValueKind.Str)
+                    {
+                        target.WriteStrFlat(to, old.ReadStrFlat(from));
+                    }
+                    else
+                    {
+                        target.WriteIntFlat(to, old.ReadIntFlat(from));
+                    }
+                }
+            }
+        }
     }
 
     private static void RestoreSlotEntry(VariableSlotStorage target, VariableSlotSaveStateEntry entry)

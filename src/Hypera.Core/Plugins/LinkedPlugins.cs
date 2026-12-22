@@ -10,6 +10,9 @@ internal sealed class PluginUnit
 {
     public required PluginPackage Package { get; init; }
 
+    /// <summary>The plugin's place in the order.</summary>
+    public required int Index { get; init; }
+
     public string Id => Package.Id;
 
     /// <summary>The options the plugin was compiled with; its code runs with them.</summary>

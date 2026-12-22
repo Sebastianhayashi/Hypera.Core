@@ -223,7 +223,7 @@ public sealed class PluginLinkerParityTests : IDisposable
     }
 
     [Fact]
-    public void SaveState_AfterAPluginChangedAVariable_DoesNotLoadTheOldShape()
+    public void SaveState_AfterAPluginChangedAVariable_KeepsTheNewShapeWithTheOldValues()
     {
         PluginPackage Version(string declaration) =>
             _kit.Plugin("alice.shape", "@H\nSEEN:1 = 7\n@R\nPRINTFORML {VARSIZE(\"SEEN\")} {SEEN:1}\n", ["SET()=H", "SHOW()=R"], declaration);
@@ -239,7 +239,7 @@ public sealed class PluginLinkerParityTests : IDisposable
         updated.Engine.SubmitInput(new InputResponse(updated.Engine.PendingInputRequest!.GenerationId, IntValue: 0));
         updated.Engine.Step(10_000);
 
-        Assert.Equal("5 0\n", Output(updated.Engine));
+        Assert.Equal("5 7\n", Output(updated.Engine));
     }
 
     [Fact]

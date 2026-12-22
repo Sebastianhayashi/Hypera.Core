@@ -23,6 +23,7 @@ public sealed class ReplayPlayer : IDisposable
     private EmueraEngine _engine;
     private INondeterministicBoundary _originalBoundary;
     private int _originalMaxUndoSteps;
+    private HyperaEnvironment _originalEnvironment;
     private int _eventCursor;
     private int _currentInputIndex;
     private bool _initialized;
@@ -54,6 +55,7 @@ public sealed class ReplayPlayer : IDisposable
         _canSeekWithKeyframes = !tape.Header.UseNewRandom || tape.Header.IncludesNewRandomDraws;
 
         _originalBoundary = engine.Boundary;
+        _originalEnvironment = engine.HostEnvironment;
         _originalMaxUndoSteps = engine.MaxUndoSteps;
         _replayingBoundary = new ReplayingBoundary(this, tape.Header.InitialRandomSeed, tape.Header.IncludesNewRandomDraws);
     }
@@ -109,6 +111,23 @@ public sealed class ReplayPlayer : IDisposable
             return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
         }
 
+        if (!_options.AllowPluginMismatch &&
+            _tape.Header.Plugins is { } recorded &&
+            PluginStamp.DescribeDifference(recorded, PluginStamp.Of(_engine.Module)) is { } difference)
+        {
+            var div = new ReplayDivergence(
+                ReplayDivergenceKind.PluginMismatch,
+                EventIndex: 0,
+                InputIndex: 0,
+                Message: HyperaLocalizer.Default.Format(
+                    "diag.replay_plugin_mismatch",
+                    cultureCode: null,
+                    "This replay was recorded with other plugins. {0}",
+                    difference));
+            LastDivergence = div;
+            return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, div);
+        }
+
         _eventCursor = 0;
         _currentInputIndex = 0;
         _pendingBoundaryDivergence = null;
@@ -140,6 +159,7 @@ public sealed class ReplayPlayer : IDisposable
             RestoreOriginalEngineSettings();
             _engine = cleanEngineFactory(_tape.Header.InitialRandomSeed, _replayingBoundary);
             _originalBoundary = SystemNondeterministicBoundary.Default;
+            _originalEnvironment = _engine.HostEnvironment;
             _originalMaxUndoSteps = _engine.MaxUndoSteps;
             AttachBoundaryToEngine(_engine);
             if (_engine.IsAtCleanInitialState)
@@ -455,6 +475,7 @@ public sealed class ReplayPlayer : IDisposable
     {
         engine.MaxUndoSteps = 0;
         engine.Boundary = _replayingBoundary;
+        engine.HostEnvironment = _tape.Header.Environment ?? engine.HostEnvironment;
     }
 
     private void RestoreOriginalEngineSettings()
@@ -465,6 +486,7 @@ public sealed class ReplayPlayer : IDisposable
         }
 
         _engine.MaxUndoSteps = _originalMaxUndoSteps;
+        _engine.HostEnvironment = _originalEnvironment;
     }
 
     private ReplayStepResult AdvanceUntilInputOrStop()

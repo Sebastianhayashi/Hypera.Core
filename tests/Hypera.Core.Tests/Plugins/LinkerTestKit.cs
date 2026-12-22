@@ -20,12 +20,12 @@ internal sealed class LinkerTestKit : IDisposable
 
     /// <param name="instructions">Declarations such as <c>SCREEN(INT a, STR b?)=HANDLER</c>, with an optional
     /// leading <c>INT </c> or <c>STR </c> return type.</param>
-    public PluginPackage Plugin(string id, string script, string[]? instructions = null, string? header = null, string? config = null)
+    public PluginPackage Plugin(string id, string script, string[]? instructions = null, string? header = null, string? config = null, string version = "1.0.0")
     {
         string root = PluginTestDirectory.Plugin(
             _dir.Root,
             (++_folders).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Manifest(id, instructions: string.Join(",", (instructions ?? []).Select(Instruction))),
+            Manifest(id, version, instructions: string.Join(",", (instructions ?? []).Select(Instruction))),
             script);
         if (header is not null)
         {
@@ -57,7 +57,9 @@ internal sealed class LinkerTestKit : IDisposable
         string script,
         string? header = null,
         PluginPackage[]? plugins = null,
-        CompilerOptions? options = null)
+        CompilerOptions? options = null,
+        RuntimeOptions? runtime = null,
+        long? seed = null)
     {
         var vfs = new CompilerMemoryVfs();
         if (header is not null)
@@ -70,6 +72,8 @@ internal sealed class LinkerTestKit : IDisposable
         {
             CompilerOptionsOverride = options ?? CompilerOptions.Default with { IgnoreUncalledFunction = false },
             Plugins = [.. plugins ?? []],
+            RuntimeOptionsOverride = runtime,
+            RandomSeed = seed,
         });
     }
 

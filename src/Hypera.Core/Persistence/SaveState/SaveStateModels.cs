@@ -26,6 +26,9 @@ public sealed record SaveStateMetadata
     public int LineNumber { get; init; }
     public long DayValue { get; init; }
     public long UncompressedPayloadBytes { get; init; }
+
+    /// <summary>The plugins that were linked, in order. A frame or variable of a plugin refers to its place here.</summary>
+    public IReadOnlyList<PluginStamp> Plugins { get; init; } = [];
 }
 
 /// <summary>
@@ -86,6 +89,9 @@ public enum SaveStateRestoreFailureReason : byte
     CorruptPayload = 4,
     StateDisposed = 5,
     InvalidState = 6,
+
+    /// <summary>The state was taken inside plugin code and other plugins are linked now.</summary>
+    PluginMismatch = 7,
 }
 
 public sealed record SaveStateRestoreResult(
@@ -219,7 +225,8 @@ internal sealed record VariableSlotSaveStateEntry(
     PagedIntEntry[]? IntPages,
     string?[]? DenseStr,
     int StrPageCount,
-    PagedStrEntry[]? StrPages);
+    PagedStrEntry[]? StrPages,
+    int Owner = -1);
 
 internal sealed record DataTableSaveStateEntry(
     string Name,
@@ -324,7 +331,7 @@ internal sealed record CallFrameSaveState(
     string[] NestedStrForms,
     FrameLocalSaveState[] LocalSlots,
     int ArgumentCount = 0,
-    string? PluginFingerprint = null);
+    int Owner = -1);
 
 internal sealed record EventDispatchCursorSaveState(
     string EventName,

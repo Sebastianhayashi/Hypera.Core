@@ -54,6 +54,7 @@ public static partial class SaveStateCodec
                 WriteGraphicsSection(writer, payload.Graphics);
                 WriteSpritesSection(writer, payload.Sprites);
                 WriteEngineRuntimeSection(writer, payload.Engine);
+                SectionArea.WriteEmpty(writer);
                 writer.Flush();
             }
 
@@ -217,6 +218,10 @@ public static partial class SaveStateCodec
         GraphicsSaveStateSnapshot graphics = ReadGraphicsSection(reader, opts);
         SpriteSaveStateSnapshot sprites = ReadSpritesSection(reader, opts);
         EngineRuntimeSaveStateSnapshot engineRuntime = ReadEngineRuntimeSection(reader, opts);
+        if (SectionArea.Skip(reader) is not null)
+        {
+            throw NewerVersion();
+        }
 
         var payload = new EngineSaveStatePayload
         {
@@ -260,7 +265,7 @@ public static partial class SaveStateCodec
                         "This save state (.hss format {0}) was made by an older Hypera and cannot be loaded (this version reads format {1}).",
                         version.ToString(CultureInfo.InvariantCulture),
                         CurrentFormatVersion.ToString(CultureInfo.InvariantCulture))
-                    : $"Unsupported .hss format version {version} (expected {CurrentFormatVersion}).");
+                    : NewerVersion().Message);
         }
 
         ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(prefix[6..8]);
@@ -289,6 +294,13 @@ public static partial class SaveStateCodec
         }
     }
 
+    private static SaveStateFormatException NewerVersion() => new(
+        SaveStateRestoreFailureReason.UnsupportedFormatVersion,
+        HyperaLocalizer.Default.Format(
+            "diag.savestate_newer_version",
+            cultureCode: null,
+            "This save state was made by a newer Hypera and cannot be loaded."));
+
     private static byte[] SerializeMetadataJson(SaveStateMetadata meta)
     {
         using var ms = new MemoryStream(512);
@@ -306,6 +318,17 @@ public static partial class SaveStateCodec
             w.WriteNumber("lineNumber", meta.LineNumber);
             w.WriteNumber("dayValue", meta.DayValue);
             w.WriteNumber("uncompressedPayloadBytes", meta.UncompressedPayloadBytes);
+            w.WriteStartArray("plugins");
+            foreach (PluginStamp plugin in meta.Plugins)
+            {
+                w.WriteStartObject();
+                w.WriteString("id", plugin.Id);
+                w.WriteString("version", plugin.Version);
+                w.WriteString("fingerprint", plugin.Fingerprint);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
             w.WriteEndObject();
         }
 
@@ -338,6 +361,11 @@ public static partial class SaveStateCodec
         int lineNumber = (int)ReadJsonInt64(root, "lineNumber");
         long dayValue = ReadJsonInt64(root, "dayValue");
         long uncompressedBytes = ReadJsonInt64(root, "uncompressedPayloadBytes");
+        PluginStamp[] plugins = root.TryGetProperty("plugins", out JsonElement list) && list.ValueKind == JsonValueKind.Array
+            ? [.. list.EnumerateArray().Select(static p => p.ValueKind == JsonValueKind.Object
+                ? new PluginStamp(ReadJsonString(p, "id"), ReadJsonString(p, "version"), ReadJsonString(p, "fingerprint"))
+                : new PluginStamp(string.Empty, string.Empty, string.Empty))]
+            : [];
 
         return new SaveStateMetadata
         {
@@ -352,6 +380,7 @@ public static partial class SaveStateCodec
             LineNumber = lineNumber,
             DayValue = dayValue,
             UncompressedPayloadBytes = uncompressedBytes,
+            Plugins = plugins,
         };
     }
 

@@ -224,7 +224,7 @@ public sealed partial class EmueraEngine
         {
             if (!vars.TryResolveSlot(name, out int slotId)) continue;
             VariableSlotStorage slot = vars.GetSlotOrThrow(slotId);
-            if (slot.IsGlobal || slot.IsConst || slot.IsCharaData) continue;
+            if (slot.IsGlobal || slot.IsConst || slot.IsCharaData || !FitsPluginSlot(slot, val)) continue;
             UnpackSaveValueIntoSlot(slot, val);
         }
 
@@ -236,13 +236,27 @@ public sealed partial class EmueraEngine
         vars.LastLoadText = snap.Header.SaveDataText;
     }
 
+    // An update can change a plugin's variable. A value of another kind or rank leaves it as the declaration has it.
+    private static bool FitsPluginSlot(VariableSlotStorage slot, EraSaveValue val)
+    {
+        if (slot.SlotId < Plugins.LinkedPlugins.FirstPluginSlot)
+        {
+            return true;
+        }
+
+        VariableValueKind kind = val.DataType >= EraSaveDataType.Str ? VariableValueKind.Str
+            : val.DataType >= EraSaveDataType.Float ? VariableValueKind.Real
+            : VariableValueKind.Int;
+        return kind == slot.ValueKind && Math.Max(1, (int)val.DataType & 3) == Math.Max(1, slot.Rank);
+    }
+
     private static void ApplyGlobalSnapshot(VariableStore vars, EraSaveSnapshot snap)
     {
         foreach ((string name, EraSaveValue val) in snap.Variables)
         {
             if (!vars.TryResolveSlot(name, out int slotId)) continue;
             VariableSlotStorage slot = vars.GetSlotOrThrow(slotId);
-            if (!slot.IsGlobal) continue;
+            if (!slot.IsGlobal || !FitsPluginSlot(slot, val)) continue;
             UnpackSaveValueIntoSlot(slot, val);
         }
 
