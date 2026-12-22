@@ -308,6 +308,7 @@ public sealed class Phase2HebV4WireFormatTests
                 ]),
             ],
             DefinedMacros = ["MACRO_B", "MACRO_A"],
+            DefinedMacroBodies = ["2", "1"],
             SourceMap = smBuilder.Build(),
             DefaultFunctionStaticSizes = new FunctionStaticDefaultSizes(1000, 100, 1000, 100, 0, 0),
         };

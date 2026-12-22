@@ -84,7 +84,8 @@ internal static class BytecodePostLinkOptimizer
         ImmutableArray<SparseIntJumpTable> sparseJumpTables = default,
         ImmutableArray<StringJumpTable> strJumpTables = default,
         ImmutableArray<ExtensionImport> extensionImports = default,
-        ImmutableArray<string> requiredFeatures = default)
+        ImmutableArray<string> requiredFeatures = default,
+        ImmutableArray<string> definedMacroBodies = default)
     {
         ImmutableArray<DenseIntJumpTable> normDense = denseJumpTables.IsDefault ? [] : denseJumpTables;
         ImmutableArray<SparseIntJumpTable> normSparse = sparseJumpTables.IsDefault ? [] : sparseJumpTables;
@@ -133,6 +134,7 @@ internal static class BytecodePostLinkOptimizer
                 defaultSizes,
                 eventGroups,
                 definedMacros,
+                definedMacroBodies,
                 extensionImports,
                 requiredFeatures,
                 new PostLinkState(instructions, intConsts, strConsts, normDense, normSparse, normStr, functions, staticVars, sourceMap, baseFlags));
@@ -214,6 +216,7 @@ internal static class BytecodePostLinkOptimizer
             defaultSizes,
             eventGroups,
             definedMacros,
+            definedMacroBodies,
             extensionImports,
             requiredFeatures,
             new PostLinkState(
@@ -235,6 +238,7 @@ internal static class BytecodePostLinkOptimizer
         FunctionStaticDefaultSizes defaultSizes,
         ImmutableArray<EventFunctionGroup> eventGroups,
         ImmutableArray<string> definedMacros,
+        ImmutableArray<string> definedMacroBodies,
         ImmutableArray<ExtensionImport> extensionImports,
         ImmutableArray<string> requiredFeatures,
         in PostLinkState state)
@@ -261,6 +265,7 @@ internal static class BytecodePostLinkOptimizer
             EventGroups = eventGroups,
             StaticVariables = state.StaticVariables,
             DefinedMacros = definedMacros,
+            DefinedMacroBodies = definedMacroBodies,
             // CallExtension holds indexes into the imports, so no pass may reorder or prune them.
             ExtensionImports = extensionImports.IsDefault ? [] : extensionImports,
             RequiredFeatures = requiredFeatures.IsDefault ? external.Features.Derive(state.Instructions) : requiredFeatures,

@@ -341,6 +341,7 @@ public sealed partial class ErbProjectCompiler
         ImmutableArray<EventFunctionGroup> eventGroups = symbols.BuildEventGroups();
         ImmutableArray<VariableSlotDescriptor> staticVars = [.. symbols.StaticVariables.Select(static v => v.ToDescriptor())];
         ImmutableArray<string> definedMacros = [.. symbols.Macros.Keys];
+        ImmutableArray<string> definedMacroBodies = [.. symbols.Macros.Values.Select(static m => m.Body)];
 
         BytecodeModule module = BytecodePostLinkOptimizer.BuildOptimizedModule(
             _options,
@@ -358,7 +359,8 @@ public sealed partial class ErbProjectCompiler
             denseJumpTables,
             sparseJumpTables,
             strJumpTables,
-            [.. symbols.Extensions.Select(d => new ExtensionImport(d.Signature, moduleBuilder.UsedExtensions.Contains(d.Index), d.IsForm))]);
+            [.. symbols.Extensions.Select(d => new ExtensionImport(d.Signature, moduleBuilder.UsedExtensions.Contains(d.Index), d.IsForm))],
+            definedMacroBodies: definedMacroBodies);
 
         return new CompilationResult(module, symbols, diagnostics.ToImmutableArray());
     }

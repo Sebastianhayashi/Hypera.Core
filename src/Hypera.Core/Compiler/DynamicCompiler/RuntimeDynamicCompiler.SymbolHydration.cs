@@ -69,17 +69,30 @@ public sealed partial class RuntimeDynamicCompiler
                     DefaultIntValues = g.DefaultIntValues.IsDefault ? [] : g.DefaultIntValues,
                     DefaultStrValues = g.DefaultStrValues.IsDefault ? [] : g.DefaultStrValues,
                 };
-                if (exists)
-                {
-                    st.ReplaceBuiltinVariable(rv);
-                }
-                else
+                if (!exists)
                 {
                     st.TryAddGlobalUserVariable(rv, default, null, dummyDiag);
                 }
 
+                // A variable that the game declared keeps its name, whatever this engine has added under it since.
+                if (g.IsGameDefined)
+                {
+                    st.RestoreGameVariable(rv);
+                }
+
                 rv.SlotId = g.SlotId;
             }
+        }
+
+        var macroLexer = new ErbLexer(module.CompilerOptions, isDebugMode: true);
+        for (int i = 0; i < module.DefinedMacros.Length && i < module.DefinedMacroBodies.Length; i++)
+        {
+            string body = module.DefinedMacroBodies[i];
+            st.RestoreMacro(new DefineMacroSymbol(
+                module.DefinedMacros[i],
+                macroLexer.Tokenize(body, 0, "<macro>", 1, 1, dummyDiag, LexModeFlags.AllowAssignment | LexModeFlags.DisableMacroExpansion),
+                default,
+                body));
         }
 
         st.LazyFunctionHydrator = name =>

@@ -5,6 +5,7 @@ using Hypera.Bytecode;
 using Hypera.Compiler;
 using Hypera.Configuration;
 using Hypera.Data;
+using Hypera.Localization;
 using Hypera.Persistence;
 using Hypera.Rendering;
 using Hypera.Runtime.Database;
@@ -49,6 +50,9 @@ public sealed class SharedGamePackage
     public required GameData GameData { get; init; }
     public required SymbolTable SharedSymbols { get; init; }
     public bool LoadedFromPrebuiltBytecode { get; init; }
+
+    /// <inheritdoc cref="HyperaGameHost.PrebuiltBytecodeFallback"/>
+    public BytecodeCompatibilityException? PrebuiltBytecodeFallback { get; init; }
 
     /// <summary>SHA-256 of the game's <c>.heb</c> bytes, as used by save states and replays.</summary>
     public string GameFingerprint => Module.GameFingerprint;
@@ -228,6 +232,12 @@ public sealed class HyperaGameHost : IDisposable
     public IWritableUserStorage? WritableStorage { get; }
     public bool LoadedFromPrebuiltBytecode { get; }
 
+    /// <summary>
+    /// Why the package's <c>game.heb</c> was not used and the game was compiled from its source instead;
+    /// <see langword="null"/> when that did not happen. The console says so as well.
+    /// </summary>
+    public BytecodeCompatibilityException? PrebuiltBytecodeFallback { get; private init; }
+
     /// <inheritdoc cref="SharedGamePackage.GameFingerprint"/>
     public string GameFingerprint => Module.GameFingerprint;
 
@@ -252,6 +262,7 @@ public sealed class HyperaGameHost : IDisposable
             GameData = GameData,
             SharedSymbols = symbols,
             LoadedFromPrebuiltBytecode = LoadedFromPrebuiltBytecode,
+            PrebuiltBytecodeFallback = PrebuiltBytecodeFallback,
         };
     }
 
@@ -422,15 +433,21 @@ public sealed class HyperaGameHost : IDisposable
         BytecodeModule module;
         SymbolTable symbols;
         bool loadedPrebuilt = false;
+        BytecodeCompatibilityException? fallback = null;
 
         CompilerExternalContext external = CompilerExternalContext.FromGameData(gameData, compilerOptions.IgnoreCase) with
         {
             IsDebugMode = isDebugMode,
         };
 
-        if (usePrebuiltBytecode && TryLoadPrebuiltBytecode(vfs, out BytecodeModule? embedded, bytecodeReadOptions: bytecodeReadOptions) && embedded is not null)
+        if (usePrebuiltBytecode && TryLoadPrebuiltBytecode(vfs, out BytecodeModule? embedded, bytecodeReadOptions: bytecodeReadOptions, onFallback: ex => fallback = ex) && embedded is not null)
         {
             module = embedded;
+            gameData = ReadDataAsCompiled(vfs, gameData, module, compilerOptions);
+            external = CompilerExternalContext.FromGameData(gameData, module.CompilerOptions.IgnoreCase) with
+            {
+                IsDebugMode = isDebugMode,
+            };
             symbols = RuntimeDynamicCompiler.CreateSharedSymbolTable(module, external);
             loadedPrebuilt = true;
         }
@@ -452,7 +469,37 @@ public sealed class HyperaGameHost : IDisposable
             GameData = gameData,
             SharedSymbols = symbols,
             LoadedFromPrebuiltBytecode = loadedPrebuilt,
+            PrebuiltBytecodeFallback = fallback,
         };
+    }
+
+    /// <summary>
+    /// The package's data files as the compiler of <paramref name="module"/> read them. The options that decide how
+    /// they are read come from the module, and so does the replace table when the package has no <c>_Replace.csv</c>.
+    /// </summary>
+    private static GameData ReadDataAsCompiled(
+        IVirtualFileSystem vfs,
+        GameData gameData,
+        BytecodeModule module,
+        CompilerOptions configured)
+    {
+        CompilerOptions compiled = module.CompilerOptions;
+        CompilerOptions options = configured with
+        {
+            IgnoreCase = compiled.IgnoreCase,
+            UseERD = compiled.UseERD,
+            UseRenameFile = compiled.UseRenameFile,
+            UseReplaceFile = compiled.UseReplaceFile,
+            SortWithFilename = compiled.SortWithFilename,
+        };
+        if (options != configured)
+        {
+            gameData = CsvGameDataLoader.Default.Load(vfs, options);
+        }
+
+        return options.UseReplaceFile && vfs.FileExists("csv/_Replace.csv")
+            ? gameData
+            : gameData.WithReplaceConfig(module.ReplaceConfig);
     }
 
     internal static HyperaGameHost LoadFromVfsCore(
@@ -504,6 +551,7 @@ public sealed class HyperaGameHost : IDisposable
         CompilationResult? compilation = null;
         SymbolTable? sharedSymbols = null;
         bool loadedPrebuilt = false;
+        BytecodeCompatibilityException? fallback = null;
 
         if (opts.SharedPackage is { } shared)
         {
@@ -515,6 +563,7 @@ public sealed class HyperaGameHost : IDisposable
             module = shared.Module;
             sharedSymbols = shared.SharedSymbols;
             loadedPrebuilt = shared.LoadedFromPrebuiltBytecode;
+            fallback = shared.PrebuiltBytecodeFallback;
         }
         else
         {
@@ -570,7 +619,8 @@ public sealed class HyperaGameHost : IDisposable
                                 Report(progress, pct, "Loading precompiled bytecode...", FormatByteDetail(entryName, read, total), read, total);
                             },
                         cancellationToken: ct,
-                        bytecodeReadOptions: opts.BytecodeReadOptions) && embedded is not null)
+                        bytecodeReadOptions: opts.BytecodeReadOptions,
+                        onFallback: ex => fallback = ex) && embedded is not null)
                 {
                     module = embedded;
                     loadedPrebuilt = true;
@@ -601,6 +651,11 @@ public sealed class HyperaGameHost : IDisposable
         }
 
         ct.ThrowIfCancellationRequested();
+
+        if (loadedPrebuilt && opts.SharedPackage is null)
+        {
+            gameData = ReadDataAsCompiled(vfs, gameData, module, compilerOptions);
+        }
 
         // 4. Construct isolated stores & engine
         INondeterministicBoundary effectiveBoundary = opts.Boundary
@@ -687,6 +742,11 @@ public sealed class HyperaGameHost : IDisposable
             engine.SharpPluginHost = opts.SharpPluginHost;
         }
 
+        if (fallback is not null)
+        {
+            engine.PrintSingleLine(HyperaLocalizer.Default.Format("diag.heb.fallback_to_source", null, null, fallback.FoundVersion.ToString(CultureInfo.InvariantCulture)));
+        }
+
         // 9. Optionally enter BEGIN TITLE lifecycle
         if (opts.AutoStartSystemFlow)
         {
@@ -705,7 +765,10 @@ public sealed class HyperaGameHost : IDisposable
             writableStorage as WritableSaveDirectory,
             writableStorage,
             loadedPrebuilt,
-            dynamicSymbols);
+            dynamicSymbols)
+        {
+            PrebuiltBytecodeFallback = fallback,
+        };
     }
 
     private static bool HasPrebuiltBytecode(IVirtualFileSystem vfs)
@@ -739,7 +802,8 @@ public sealed class HyperaGameHost : IDisposable
         Action<string, long, long>? decompressProgress = null,
         Action<string, long, long>? deserializeProgress = null,
         CancellationToken cancellationToken = default,
-        BytecodeReadOptions? bytecodeReadOptions = null)
+        BytecodeReadOptions? bytecodeReadOptions = null,
+        Action<BytecodeCompatibilityException>? onFallback = null)
     {
         try
         {
@@ -750,6 +814,7 @@ public sealed class HyperaGameHost : IDisposable
             ex.InnerException is BytecodeCompatibilityException { Reason: BytecodeIncompatibility.VersionTooOld }
             && HasScriptSources(vfs))
         {
+            onFallback?.Invoke((BytecodeCompatibilityException)ex.InnerException!);
             module = null;
             return false;
         }
