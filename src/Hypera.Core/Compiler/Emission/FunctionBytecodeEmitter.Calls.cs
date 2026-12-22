@@ -227,7 +227,8 @@ internal sealed partial class FunctionBytecodeEmitter
         bool expectsStr,
         bool isMethodCall,
         bool isTry,
-        bool isJump)
+        bool isJump,
+        Action? beforeCall = null)
     {
         if (IsOptimized)
         {
@@ -252,6 +253,7 @@ internal sealed partial class FunctionBytecodeEmitter
             ? (isTry ? OpCode.TryJumpFunc : OpCode.JumpFunc)
             : (isTry ? OpCode.TryCall : OpCode.Call);
 
+        beforeCall?.Invoke();
         _module.Emit(Instruction.Reg4(op, dstReturnReg, intBase, strBase, (ushort)args.Length, targetFunctionId, aux));
         ReleaseTempRegs(mark);
     }
@@ -263,7 +265,8 @@ internal sealed partial class FunctionBytecodeEmitter
         bool expectsStr,
         bool isMethodCall,
         bool isTry,
-        bool isJump)
+        bool isJump,
+        Action? beforeCall = null)
     {
         if (IsOptimized)
         {
@@ -284,6 +287,7 @@ internal sealed partial class FunctionBytecodeEmitter
             | (isTry ? BytecodeAbi.DynamicCallTryBit : 0)
             | (hasRefWindow ? BytecodeAbi.DynamicCallHasRefWindowBit : 0);
         OpCode op = isJump ? OpCode.JumpFuncDynamic : OpCode.CallDynamic;
+        beforeCall?.Invoke();
         _module.Emit(Instruction.Reg4(op, dstReturnReg, intBase, strBase, (ushort)args.Length, imm, aux));
         ReleaseTempRegs(mark);
     }
