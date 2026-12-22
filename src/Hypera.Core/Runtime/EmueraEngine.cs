@@ -110,6 +110,11 @@ public sealed partial class EmueraEngine : IDisposable
             concreteVars.EnvironmentProvider = () => HostEnvironment;
             concreteVars.CurrentFileProvider = ResolveCurrentSourceFile;
             concreteVars.CurrentLineProvider = ResolveCurrentSourceLine;
+            if (module.Linked is not null)
+            {
+                concreteVars.IsOwnVariableOfCaller = IsVariableOfRunningPlugin;
+                concreteVars.CompatiRandOfCaller = () => (RunningPlugin?.Options ?? Module.CompilerOptions).CompatiRAND;
+            }
             concreteVars.CurrentFunctionProvider = () => _callStack.Count > 0 ? _callStack[^1].ScriptFunctionName : string.Empty;
         }
 
@@ -379,6 +384,26 @@ public sealed partial class EmueraEngine : IDisposable
 
     /// <summary>The plugin whose function is on top of the call stack, or <see langword="null"/>.</summary>
     internal Plugins.PluginUnit? RunningPlugin => _callStack.Count > 0 ? _callStack[^1].Owner : null;
+
+    private bool IsVariableOfRunningPlugin(string name)
+    {
+        if (RunningPlugin is not { } plugin)
+        {
+            return false;
+        }
+
+        CallFrame frame = _callStack[^1];
+        if (frame.TryGetLocal(name, plugin.Options.IgnoreCase, out _) || plugin.Variables.ContainsKey(name))
+        {
+            return true;
+        }
+
+        // A static variable of the running function is stored as name@function.
+        return (uint)frame.FunctionId < (uint)Module.Functions.Length
+            && Module.Functions[frame.FunctionId] is { Segment: not null } function
+            && function.Segment.Owner == plugin
+            && plugin.Variables.ContainsKey($"{name}@{plugin.ShortName(function.Name)}");
+    }
 
     /// <summary>The stored name of a variable that the running script names.</summary>
     internal string ScopedVariableName(string name) =>

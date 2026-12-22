@@ -376,10 +376,13 @@ public sealed partial class VariableStore
         subIndices = indices;
     }
 
+    /// <summary>Set for a game with plugins: the <c>CompatiRAND</c> option of the code that is running.</summary>
+    internal Func<bool>? CompatiRandOfCaller { get; set; }
+
     private long EvaluateCalcInt(BuiltinCalcKind kind, ReadOnlySpan<long> indices) =>
         kind switch
         {
-            BuiltinCalcKind.Rand => _compilerOptions.CompatiRAND
+            BuiltinCalcKind.Rand => (CompatiRandOfCaller?.Invoke() ?? _compilerOptions.CompatiRAND)
                 ? Random.NextCompatiRand(indices.IsEmpty ? 0L : indices[0])
                 : Random.NextInt64(indices.IsEmpty ? 0L : indices[0]),
             BuiltinCalcKind.CharaNum => _characters.Count,

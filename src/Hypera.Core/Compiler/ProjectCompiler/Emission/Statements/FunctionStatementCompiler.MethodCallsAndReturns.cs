@@ -67,7 +67,7 @@ public sealed partial class ErbProjectCompiler
                 ushort dstInt = _emitter.AllocateIntReg();
 
                 // A missing TRYCALLF target must leave RESULT:0 alone, so it jumps over the store.
-                int skip = isTry ? _module.Emit(Instruction.Simple(OpCode.CatchEnter, immediate: 0)) : -1;
+                int skip = -1;
                 _emitter.EmitDynamicUserCall(
                     new StrLiteralExpr(rawName, lineSpan),
                     lateArgs,
@@ -75,7 +75,8 @@ public sealed partial class ErbProjectCompiler
                     expectsStr: false,
                     isMethodCall: true,
                     isTry: isTry,
-                    isJump: false);
+                    isJump: false,
+                    beforeCall: isTry ? () => skip = _module.Emit(Instruction.Simple(OpCode.CatchEnter, immediate: 0)) : null);
                 if (isTry)
                 {
                     _module.Emit(Instruction.Simple(OpCode.CatchLeave));

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Hypera.Bytecode;
 using Hypera.Compiler;
+using Hypera.Configuration;
 using Hypera.Diagnostics;
 using Hypera.Runtime;
 
@@ -40,25 +41,82 @@ public static class PluginLinker
             return new(game, BindingReport.Empty);
         }
 
+        var shared = new SharedGame(game);
+        var failed = new Dictionary<string, Diagnostic>(StringComparer.Ordinal);
+        while (true)
+        {
+            try
+            {
+                return LinkSet(shared, plugins, failed);
+            }
+            catch (PluginFault fault) when (!failed.ContainsKey(fault.Plugin.Id))
+            {
+                failed.Add(fault.Plugin.Id, Unexpected(fault.Plugin, fault.InnerException!));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException && !shared.Failed)
+            {
+                // The last line of defence: what no check foresaw leaves out one plugin, not the game.
+                if (Blame(shared, plugins, failed) is not { } blamed)
+                {
+                    throw;
+                }
+
+                failed.Add(blamed.Plugin.Id, Unexpected(blamed.Plugin, blamed.Error));
+            }
+        }
+    }
+
+    /// <summary>The first plugin with which linking fails, when those before it in the player's order link.</summary>
+    private static (PluginPackage Plugin, Exception Error)? Blame(
+        SharedGame shared, ImmutableArray<PluginPackage> plugins, Dictionary<string, Diagnostic> failed)
+    {
+        for (int count = 1; count <= plugins.Length; count++)
+        {
+            try
+            {
+                LinkSet(shared, plugins[..count], failed);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException && !shared.Failed)
+            {
+                PluginPackage plugin = plugins[count - 1];
+                return failed.ContainsKey(plugin.Id) ? null : (plugin, ex);
+            }
+        }
+
+        return null;
+    }
+
+    private static PluginLinkResult LinkSet(
+        SharedGame shared, ImmutableArray<PluginPackage> plugins, Dictionary<string, Diagnostic> failed)
+    {
+        BytecodeModule game = shared.Module;
         BindingCandidate[] candidates =
         [
-            .. plugins.Select(p => new BindingCandidate(p.Id, p.Manifest.Instructions, p.Module.ExtensionImports, Obstacle(game, p))),
+            .. plugins.Select(p => failed.TryGetValue(p.Id, out Diagnostic failure)
+                ? new BindingCandidate(p.Id, [], [], failure)
+                : new BindingCandidate(p.Id, p.Manifest.Instructions, p.Module.ExtensionImports, Obstacle(shared, p))),
         ];
         BindingReport report = PluginBinder.Bind(game.ExtensionImports, candidates);
 
         ImmutableHashSet<string> linked = [.. report.Plugins.Where(static p => p.State == PluginBindingState.Linked).Select(static p => p.Id)];
         return linked.IsEmpty
             ? new(game, report)
-            : new(Merge(game, [.. plugins.Where(p => linked.Contains(p.Id))], report), report);
+            : new(Merge(shared, [.. plugins.Where(p => linked.Contains(p.Id))], report), report);
     }
 
     /// <summary>Why a plugin cannot run together with a game.</summary>
-    private static Diagnostic? Obstacle(BytecodeModule game, PluginPackage plugin)
+    private static Diagnostic? Obstacle(SharedGame shared, PluginPackage plugin)
     {
+        BytecodeModule game = shared.Module;
         BytecodeModule module = plugin.Module;
         if (module.CompilerOptions.SkiaRealNumericProfile != game.CompilerOptions.SkiaRealNumericProfile)
         {
             return PluginProblems.Error("HPX2101", plugin.Location, "'{0}' cannot be used with this game, because they treat decimal numbers differently.", plugin.Id);
+        }
+
+        if (Defect(shared, plugin) is { } defect)
+        {
+            return defect;
         }
 
         foreach (FunctionDescriptor function in module.Functions)
@@ -70,28 +128,137 @@ public static class PluginLinker
             }
         }
 
+        return null;
+    }
+
+    /// <summary>Why a plugin could not be linked into any game.</summary>
+    private static Diagnostic? Defect(SharedGame shared, PluginPackage plugin)
+    {
+        BytecodeModule module = plugin.Module;
+
+        Diagnostic Damaged(string reason) =>
+            PluginProblems.Error("HPX2104", plugin.Location, "'{0}' cannot be used, because its code is damaged: {1}", plugin.Id, reason);
+
         try
         {
             BytecodeVerifier.Verify(module);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return PluginProblems.Error("HPX2104", plugin.Location, "'{0}' cannot be used, because its code is damaged: {1}", plugin.Id, ex.Message);
+            return Damaged(ex.Message);
+        }
+
+        foreach (PluginInstruction instruction in plugin.Manifest.Instructions)
+        {
+            if (!module.GetEngineFunctionNameMap().ContainsKey(instruction.Handler))
+            {
+                return PluginProblems.Error(
+                    "HPX2106", plugin.Location, "'{0}' cannot be used, because it lacks the function '@{1}' of its instruction '{2}'.",
+                    plugin.Id, instruction.Handler, instruction.Signature.Name);
+            }
+        }
+
+        foreach (VariableSlotDescriptor variable in module.StaticVariables)
+        {
+            if (IsBuiltin(variable))
+            {
+                if (shared.Builtins.BuiltinSlot(variable.Name) is null)
+                {
+                    return PluginProblems.Error("HPX2105", plugin.Location, "'{0}' cannot be used, because it uses a built-in variable '{1}' that this engine does not have.", plugin.Id, variable.Name);
+                }
+            }
+            else if (variable.IsCharaData || variable.Scope is VariableScopeKind.CharacterDim or VariableScopeKind.BuiltinStatic)
+            {
+                return PluginProblems.Error(
+                    "HPX2107", plugin.Location, "'{0}' cannot be used, because it declares '{1}' as a variable of characters or of the engine, which only a game can do.",
+                    plugin.Id, variable.Name);
+            }
         }
 
         return null;
     }
 
-    private static StringComparer NameComparer(BytecodeModule game) =>
-        game.CompilerOptions.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-
-    private static BytecodeModule Merge(BytecodeModule game, ImmutableArray<PluginPackage> plugins, BindingReport report)
+    private sealed class PluginFault(PluginPackage plugin, Exception error) : Exception(error.Message, error)
     {
-        BytecodeVerifier.Verify(game);
+        public PluginPackage Plugin { get; } = plugin;
+    }
+
+    /// <summary>What all plugins of one link share with the game. A fault in here is the game's, not a plugin's.</summary>
+    private sealed class SharedGame(BytecodeModule module)
+    {
+        private VariableStore? _builtins;
+
+        public BytecodeModule Module { get; } = module;
+
+        public bool Failed { get; private set; }
 
         // Built-ins are shared by name. The game's module need not list all of them, so a variable store of the game
         // alone says which number each one has.
-        var builtins = new VariableStore(game, new CharacterStore(game.CompilerOptions, game.ReplaceConfig), 0L);
+        public VariableStore Builtins
+        {
+            get
+            {
+                if (_builtins is null)
+                {
+                    Failed = true;
+                    BytecodeVerifier.Verify(Module);
+                    _builtins = new VariableStore(Module, new CharacterStore(Module.CompilerOptions, Module.ReplaceConfig), 0L);
+                    Failed = false;
+                }
+
+                return _builtins;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Links a plugin by itself, into a game with nothing in it, to find what would keep it out of every game.
+    /// <see cref="PluginPackage"/> does this for each plugin that it opens.
+    /// </summary>
+    internal static Diagnostic? Rehearse(PluginPackage plugin)
+    {
+        try
+        {
+            var shared = new SharedGame(new BytecodeModule
+            {
+                Header = BytecodeModuleHeader.Create(0, 0, 0, 0, 0),
+                CompilerOptions = CompilerOptions.Default with { SkiaRealNumericProfile = plugin.Module.CompilerOptions.SkiaRealNumericProfile },
+            });
+            if (Defect(shared, plugin) is { } defect)
+            {
+                return defect;
+            }
+
+            Relocate(
+                0,
+                plugin,
+                shared.Builtins,
+                ImmutableArray.CreateBuilder<FunctionDescriptor>(),
+                ImmutableArray.CreateBuilder<VariableSlotDescriptor>(),
+                new Dictionary<string, int>(NameComparer(shared.Module)),
+                new Dictionary<string, PluginUnit>(NameComparer(shared.Module)));
+            return null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return Unexpected(plugin, ex);
+        }
+    }
+
+    private static Diagnostic Unexpected(PluginPackage plugin, Exception error) => PluginProblems.Error(
+        "HPX2199",
+        plugin.Location,
+        "'{0}' was left out, because linking it failed in a way that the engine did not expect. Please report this: {1}",
+        plugin.Id,
+        $"{error.GetType().Name}: {error.Message}");
+
+    private static StringComparer NameComparer(BytecodeModule game) =>
+        game.CompilerOptions.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static BytecodeModule Merge(SharedGame shared, ImmutableArray<PluginPackage> plugins, BindingReport report)
+    {
+        BytecodeModule game = shared.Module;
+        VariableStore builtins = shared.Builtins;
 
         var functions = game.Functions.ToBuilder();
         var variables = ImmutableArray.CreateBuilder<VariableSlotDescriptor>();
@@ -101,7 +268,15 @@ public static class PluginLinker
 
         foreach (PluginPackage plugin in plugins)
         {
-            units.Add(Relocate(units.Count, plugin, builtins, functions, variables, slotsByName, functionOwners));
+            try
+            {
+                units.Add(Relocate(units.Count, plugin, builtins, functions, variables, slotsByName, functionOwners));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException && !shared.Failed)
+            {
+                // Here the plugin at fault is known, even when a later one is why it takes part.
+                throw new PluginFault(plugin, ex);
+            }
         }
 
         ImmutableArray<PluginUnit> all = units.MoveToImmutable();
@@ -177,6 +352,16 @@ public static class PluginLinker
             byName.Add(name, functionBase + index);
         }
 
+        IReadOnlyDictionary<string, EventFunctionGroup> eventMap = module.GetEventGroupMap();
+        var events = new Dictionary<string, EventFunctionGroup>(eventMap.Count, ((Dictionary<string, EventFunctionGroup>)eventMap).Comparer);
+        foreach ((string name, EventFunctionGroup group) in eventMap)
+        {
+            events.Add(name, group with
+            {
+                OrderedHandlers = [.. group.OrderedHandlers.Select(h => h with { FunctionId = functionBase + h.FunctionId })],
+            });
+        }
+
         var ownVariables = new Dictionary<string, string>(module.CompilerOptions.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var unit = new PluginUnit
         {
@@ -185,22 +370,41 @@ public static class PluginLinker
             FunctionBase = functionBase,
             Bindings = new int[module.ExtensionImports.Length],
             Functions = byName,
+            Events = events,
             Variables = ownVariables,
         };
 
         var slots = new Dictionary<int, int>(module.StaticVariables.Length);
+        var storedNames = new Dictionary<int, string>(module.StaticVariables.Length);
+        var repeats = new Dictionary<string, int>(slotsByName.Comparer);
         foreach (VariableSlotDescriptor variable in module.StaticVariables)
         {
             if (IsBuiltin(variable))
             {
-                slots[variable.SlotId] = builtins.BuiltinSlot(variable.Name)
-                    ?? throw new InvalidOperationException($"The game has no built-in variable '{variable.Name}' for plugin '{plugin.Id}'.");
+                slots[variable.SlotId] = builtins.BuiltinSlot(variable.Name)!.Value;
                 continue;
             }
 
+            // Two declarations may have one name: several functions of one name, or names that differ only in case.
+            // The stored name of each has to be its own, under the game's rule for case as well.
             int slot = LinkedPlugins.FirstPluginSlot + variables.Count;
             string stored = unit.StoredName(variable.Name);
+            if (slotsByName.ContainsKey(stored))
+            {
+                int repeat = repeats.GetValueOrDefault(stored, 1);
+                string candidate;
+                do
+                {
+                    candidate = unit.StoredName(PluginUnit.Numbered(variable.Name, ++repeat));
+                }
+                while (slotsByName.ContainsKey(candidate));
+
+                repeats[stored] = repeat;
+                stored = candidate;
+            }
+
             slots[variable.SlotId] = slot;
+            storedNames[variable.SlotId] = stored;
             ownVariables.TryAdd(variable.Name, stored);
             slotsByName.Add(stored, slot);
             variables.Add(variable with { SlotId = slot, Name = stored, Owner = unit });
@@ -252,7 +456,9 @@ public static class PluginLinker
                         : v with
                         {
                             SlotId = slots.GetValueOrDefault(v.SlotId, v.SlotId),
-                            Name = v.Name.Contains('@', StringComparison.Ordinal) ? unit.StoredName(v.Name) : v.Name,
+                            Name = v.Name.Contains('@', StringComparison.Ordinal)
+                                ? storedNames.GetValueOrDefault(v.SlotId) ?? unit.StoredName(v.Name)
+                                : v.Name,
                             Owner = unit,
                         }),
                 ],

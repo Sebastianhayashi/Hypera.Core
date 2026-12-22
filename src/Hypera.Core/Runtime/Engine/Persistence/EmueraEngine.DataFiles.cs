@@ -75,7 +75,8 @@ public sealed partial class EmueraEngine
 
         foreach ((string varName, EraSaveValue val) in snap.Variables)
         {
-            if (!vars.TryResolveExistingSlot(varName, out int slotId))
+            // A file may come from code that could name more, or other, variables than the code that loads it.
+            if (Module.Linked?.CanName(RunningPlugin, varName) == false || !vars.TryResolveExistingSlot(varName, out int slotId))
             {
                 continue;
             }
