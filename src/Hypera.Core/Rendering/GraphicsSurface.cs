@@ -504,13 +504,27 @@ public sealed class GraphicsSurface : IDisposable
         float x,
         float y,
         FontRegistry fontRegistry,
-        PixelSamplingMode samplingMode = PixelSamplingMode.SmoothAntialiased)
+        PixelSamplingMode samplingMode = PixelSamplingMode.SmoothAntialiased,
+        GlyphMeasurer? glyphs = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(fontRegistry);
         if (string.IsNullOrEmpty(text))
         {
             return;
+        }
+
+        if (glyphs?.Rasterizer is not null)
+        {
+            using SKPaint? fill = BrushColor.Alpha > 0
+                ? new SKPaint { Color = BrushColor, Style = SKPaintStyle.Fill, IsAntialias = true }
+                : null;
+            using SKPaint? stroke = PenWidth > 0f && PenColor.Alpha > 0 ? CreatePenPaint(antialiased: true) : null;
+            if (glyphs.TryDrawHostText(_canvas, text, x, y, Font.Size, Font.FamilyName, Font.Style, samplingMode, fill, stroke))
+            {
+                MarkMutated();
+                return;
+            }
         }
 
         using SKFont skFont = fontRegistry.CreateFont(Font.FamilyName, Font.Size, Font.Style, samplingMode, out bool isCrisp);

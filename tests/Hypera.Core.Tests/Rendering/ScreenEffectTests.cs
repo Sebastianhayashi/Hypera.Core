@@ -275,6 +275,20 @@ public sealed class ScreenEffectTests
     }
 
     [Fact]
+    public void SaveState_RoundTripKeepsTheEffectsOfAnUnfinishedHtmlLine()
+    {
+        const string body = "HPR_TEXT_OUTLINE 0xFF0000, 2\nHTML_PRINT \"AB\", 1\nHPR_TEXT_OUTLINE 0, 0\nINPUT\nPRINTL\nINPUT";
+        using EmueraEngine source = Run(body);
+        using EngineSaveState state = source.CaptureSaveState();
+
+        using EmueraEngine target = Run(body);
+        Assert.True(target.ImportSaveState(SaveStateCodec.Serialize(state)).Succeeded);
+        Continue(target);
+
+        Assert.Equal(2, TextParts(target).Single(p => p.Text == "AB").OutlineWidth);
+    }
+
+    [Fact]
     public void SaveState_FromFormatVersionOne_IsRefusedAsOlderHypera()
     {
         using EmueraEngine engine = Run("INPUT");
@@ -524,7 +538,7 @@ public sealed class ScreenEffectTests
     }
 
     [Theory]
-    [InlineData("HTML_PRINT \"<font color='yellow'>A\", 1\nHTML_PRINT \"B</font>\", 1", "B")]
+    [InlineData("HTML_PRINT \"<font color='yellow'>A\", 1\nHTML_PRINT \"B</font>\", 1", "AB")]
     [InlineData("HTML_PRINT \"<font color=\", 1\nHTML_PRINT \"'yellow'>AB</font>\", 1", "AB")]
     public void HtmlPrintWithoutNewLine_KeepsTagsSplitAcrossCalls(string prints, string text)
     {

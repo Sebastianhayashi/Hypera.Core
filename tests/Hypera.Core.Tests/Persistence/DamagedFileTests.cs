@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Hypera.Persistence;
 using Hypera.Persistence.Replay;
+using Hypera.Rendering;
 using Hypera.Tests.Plugins;
 using Hypera.VirtualFs;
 using Xunit;
@@ -79,6 +80,46 @@ public sealed class DamagedFileTests
         host.Engine.Step(100_000);
 
         Assert.Null(host.Engine.FaultException);
+    }
+
+    [Theory]
+    [InlineData(2, 1, 1, 0)] // starts behind its end
+    [InlineData(-1, 1, 1, 0)]
+    [InlineData(0, -1, 1, 0)]
+    [InlineData(0, 3, 1, 0)] // ends behind the text
+    [InlineData(0, 2, -1, 0)]
+    [InlineData(0, 2, int.MaxValue, 0)]
+    [InlineData(0, 2, 1, -1)] // the outline of the text printed next
+    [InlineData(0, 2, 1, 17)]
+    public void ASaveState_WithAnImpossibleTextEffect_IsRefused(int start, int end, int width, int nextWidth)
+    {
+        using HyperaGameHost host = Started();
+        using EngineSaveState taken = host.Engine.CaptureSaveState();
+        EngineSaveStatePayload payload = taken.RequirePayload();
+        using var state = new EngineSaveState(
+            taken.Metadata,
+            new EngineSaveStatePayload
+            {
+                Variables = payload.Variables,
+                Characters = payload.Characters,
+                CallStack = payload.CallStack,
+                EventStack = payload.EventStack,
+                SystemFlow = payload.SystemFlow,
+                Console = payload.Console with
+                {
+                    PendingHtml = "ab",
+                    PendingEffects = [new HtmlEffectSpan(start, end, 0xFF0000FFu, width, 0u)],
+                    TextOutlineWidth = nextWidth,
+                },
+                Graphics = payload.Graphics,
+                Sprites = payload.Sprites,
+                ObjectOwners = payload.ObjectOwners,
+                Engine = payload.Engine,
+            });
+
+        SaveStateRestoreResult result = host.Engine.ImportSaveState(SaveStateCodec.Serialize(state, 1));
+
+        Assert.False(result.Succeeded);
     }
 
     [Fact]

@@ -356,6 +356,8 @@ public sealed partial class ErbProjectCompiler
             diagnostics.DowngradeErrorsFrom(0);
         }
 
+        ReportWhatNoFileHolds(parsedUnits, descriptorsById, symbols, diagnostics);
+
         if (_options.DisplayWarningLevel >= 3)
         {
             diagnostics.RemoveWarnings();

@@ -127,7 +127,7 @@ public static partial class BytecodeVerifier
                 return false;
             }
 
-            if (!ValidateVariableSlot(slot, opts, $"StaticVariables[{i}] ('{slot.Name}')", out error))
+            if (!ValidateVariableSlot(slot, opts, null, i, out error))
             {
                 return false;
             }
@@ -403,7 +403,7 @@ public static partial class BytecodeVerifier
                 return false;
             }
 
-            if (!ValidateVariableSlot(lv, opts, $"Function '{fn.Name}' LocalVariables[{l}] ('{lv.Name}')", out error))
+            if (!ValidateVariableSlot(lv, opts, fn.Name, l, out error))
             {
                 return false;
             }
@@ -697,27 +697,33 @@ public static partial class BytecodeVerifier
     private static bool ValidateVariableSlot(
         VariableSlotDescriptor slot,
         BytecodeReadOptions opts,
-        string context,
+        string? function,
+        int index,
         out string? error)
     {
         error = null;
 
+        // Built only for a refusal: a file can name one long string for very many variables.
+        string Context() => function is null
+            ? $"StaticVariables[{index}] ('{slot.Name}')"
+            : $"Function '{function}' LocalVariables[{index}] ('{slot.Name}')";
+
         if (!Enum.IsDefined(slot.ValueKind))
         {
-            error = $"{context} has invalid ValueKind {(byte)slot.ValueKind}.";
+            error = $"{Context()} has invalid ValueKind {(byte)slot.ValueKind}.";
             return false;
         }
 
         if (!Enum.IsDefined(slot.Scope))
         {
-            error = $"{context} has invalid Scope {(byte)slot.Scope}.";
+            error = $"{Context()} has invalid Scope {(byte)slot.Scope}.";
             return false;
         }
 
         int dimCount = slot.Dimensions.IsDefault ? 0 : slot.Dimensions.Length;
         if (dimCount > opts.MaxArrayDimensions)
         {
-            error = $"{context} has {dimCount} array dimensions, exceeding MaxArrayDimensions ({opts.MaxArrayDimensions}).";
+            error = $"{Context()} has {dimCount} array dimensions, exceeding MaxArrayDimensions ({opts.MaxArrayDimensions}).";
             return false;
         }
 
@@ -727,7 +733,7 @@ public static partial class BytecodeVerifier
             {
                 if (slot.Dimensions[d] < 0)
                 {
-                    error = $"{context} reference variable has negative dimension[{d}]={slot.Dimensions[d]}.";
+                    error = $"{Context()} reference variable has negative dimension[{d}]={slot.Dimensions[d]}.";
                     return false;
                 }
             }
@@ -740,13 +746,13 @@ public static partial class BytecodeVerifier
                 int dim = slot.Dimensions[d];
                 if (dim <= 0)
                 {
-                    error = $"{context} has non-positive dimension[{d}]={dim}.";
+                    error = $"{Context()} has non-positive dimension[{d}]={dim}.";
                     return false;
                 }
 
                 if (dim > opts.MaxVariableTotalElements / totalElements)
                 {
-                    error = $"{context} total array element product exceeds MaxVariableTotalElements ({opts.MaxVariableTotalElements}).";
+                    error = $"{Context()} total array element product exceeds MaxVariableTotalElements ({opts.MaxVariableTotalElements}).";
                     return false;
                 }
 
@@ -758,7 +764,7 @@ public static partial class BytecodeVerifier
         int defStrCount = slot.DefaultStrValues.IsDefault ? 0 : slot.DefaultStrValues.Length;
         if (defIntCount > opts.MaxDefaultValueCount || defStrCount > opts.MaxDefaultValueCount)
         {
-            error = $"{context} default value array exceeds MaxDefaultValueCount ({opts.MaxDefaultValueCount}).";
+            error = $"{Context()} default value array exceeds MaxDefaultValueCount ({opts.MaxDefaultValueCount}).";
             return false;
         }
 

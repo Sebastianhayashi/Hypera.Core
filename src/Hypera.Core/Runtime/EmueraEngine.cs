@@ -823,13 +823,21 @@ public sealed partial class EmueraEngine : IDisposable
         ClearUndoHistory();
         _databaseSession?.Dispose();
         _databaseSession = null;
-        Graphics.Dispose();
-        Sprites.Dispose();
-        Fonts.Dispose();
+        ReleaseDrawingResources();
         Audio.Dispose();
         if (OwnsFileSystem)
         {
             FileSystem.Dispose();
         }
+    }
+
+    /// <summary>Gives back the fonts, canvases and pictures, which is most of what an engine holds natively.</summary>
+    internal void ReleaseDrawingResources()
+    {
+        // First: it waits for a host that is drawing a frame from the surfaces and sprites below.
+        Glyphs.Dispose();
+        Graphics.Dispose();
+        Sprites.Dispose();
+        Fonts.Dispose();
     }
 }
