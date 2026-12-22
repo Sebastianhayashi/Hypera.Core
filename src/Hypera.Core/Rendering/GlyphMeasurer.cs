@@ -312,13 +312,13 @@ public sealed partial class GlyphMeasurer : IDisposable
                 var cacheKey = new TextCacheKey(fontKey, text);
                 if (!_drawPlanCache.TryGetValue(cacheKey, out plan))
                 {
-                    plan = BuildDrawPlanLocked(text.AsSpan(), entry, style);
+                    plan = BuildDrawPlanLocked(text.AsSpan(), entry, style, fontFamily);
                     AddDrawPlanCacheLocked(cacheKey, plan);
                 }
             }
             else
             {
-                plan = BuildDrawPlanLocked(text.AsSpan(), entry, style);
+                plan = BuildDrawPlanLocked(text.AsSpan(), entry, style, fontFamily);
                 disposePlanAfterDraw = true;
             }
 
@@ -365,12 +365,16 @@ public sealed partial class GlyphMeasurer : IDisposable
         }
     }
 
-    private static void DrawSegments(SKCanvas canvas, DrawPlanSegment[] segments, float startX, float baselineY, SKPaint paint)
+    private void DrawSegments(SKCanvas canvas, DrawPlanSegment[] segments, float startX, float baselineY, SKPaint paint)
     {
         for (int i = 0; i < segments.Length; i++)
         {
             DrawPlanSegment seg = segments[i];
-            if (seg.Blob is not null)
+            if (seg.Host is not null)
+            {
+                DrawHostRunLocked(canvas, seg.Host, startX + seg.FallbackOffsetX, baselineY, seg.FallbackFont!, paint);
+            }
+            else if (seg.Blob is not null)
             {
                 canvas.DrawText(seg.Blob, startX, baselineY, paint);
             }
@@ -467,6 +471,7 @@ public sealed partial class GlyphMeasurer : IDisposable
             _fallbackFontCache.Clear();
             _glyphIdCaches.Clear();
             _hbCache.Clear();
+            DisposeMasksLocked();
             _reusableHbBuffer.Dispose();
             _reusableFillPaint.Dispose();
             _reusableStrokePaint.Dispose();
