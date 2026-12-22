@@ -102,6 +102,12 @@ public sealed partial class EmueraEngine
                 continue;
             }
 
+            if (!FitsSlot(slot, val))
+            {
+                slot.ResetToInitialValues();
+                continue;
+            }
+
             UnpackSaveValueIntoSlot(slot, val);
         }
 

@@ -232,7 +232,7 @@ public sealed partial class EmueraEngine
         {
             if (!vars.TryResolveSlot(name, out int slotId)) continue;
             VariableSlotStorage slot = vars.GetSlotOrThrow(slotId);
-            if (slot.IsGlobal || slot.IsConst || slot.IsCharaData || !FitsPluginSlot(slot, val)) continue;
+            if (slot.IsGlobal || slot.IsConst || slot.IsCharaData || !FitsSlot(slot, val)) continue;
             UnpackSaveValueIntoSlot(slot, val);
         }
 
@@ -244,18 +244,14 @@ public sealed partial class EmueraEngine
         vars.LastLoadText = snap.Header.SaveDataText;
     }
 
-    // An update can change a plugin's variable. A value of another kind or rank leaves it as the declaration has it.
-    private static bool FitsPluginSlot(VariableSlotStorage slot, EraSaveValue val)
+    // An update can change a variable. A value of another kind or rank leaves it as the declaration has it.
+    private static bool FitsSlot(VariableSlotStorage slot, EraSaveValue val)
     {
-        if (slot.SlotId < Plugins.LinkedPlugins.FirstPluginSlot)
-        {
-            return true;
-        }
-
         VariableValueKind kind = val.DataType >= EraSaveDataType.Str ? VariableValueKind.Str
             : val.DataType >= EraSaveDataType.Float ? VariableValueKind.Real
             : VariableValueKind.Int;
-        return kind == slot.ValueKind && Math.Max(1, (int)val.DataType & 3) == Math.Max(1, slot.Rank);
+        bool sameKind = kind == slot.ValueKind || (kind == VariableValueKind.Int && slot.ValueKind == VariableValueKind.Real);
+        return sameKind && Math.Max(1, (int)val.DataType & 3) == Math.Max(1, slot.Rank);
     }
 
     private static void ApplyGlobalSnapshot(VariableStore vars, EraSaveSnapshot snap)
@@ -264,7 +260,13 @@ public sealed partial class EmueraEngine
         {
             if (!vars.TryResolveSlot(name, out int slotId)) continue;
             VariableSlotStorage slot = vars.GetSlotOrThrow(slotId);
-            if (!slot.IsGlobal || !FitsPluginSlot(slot, val)) continue;
+            if (!vars.IsSavedGlobal(slot)) continue;
+            if (!FitsSlot(slot, val))
+            {
+                slot.ResetToInitialValues();
+                continue;
+            }
+
             UnpackSaveValueIntoSlot(slot, val);
         }
 

@@ -646,6 +646,7 @@
   "diag.HPX1132": "'{0}' uses the prefix HPR_, which is reserved for the engine.",
   "diag.HPX1133": "'{0}' is built into this engine; only older game packages can still use this plugin for it.",
   "diag.HPX1134": "'@{0}' is an event or system function; in a plugin it is never called.",
+  "diag.HPX1140": "A text save does not keep '{0}': 3-D numbers and 2-D or 3-D strings are kept only by binary saves.",
   "diag.HPX1201": "Plugin '{0}' needs plugin interface {1}; this engine offers {2}.",
   "diag.HPX1202": "The plugin settings cannot be read: {0}",
   "diag.HPX1001.TooLarge": "plugin.json is not valid: too large",

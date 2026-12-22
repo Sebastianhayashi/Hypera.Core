@@ -131,7 +131,25 @@ public sealed class PluginPackage
     /// Opens a plugin as <see cref="Open(string)"/> does and, for a folder, also gives the compiler's information
     /// messages, such as the names that are looked up in the game. For tools that check a plugin for its author.
     /// </summary>
-    public static PluginLoadResult Check(string path) => Open(path, keepInformation: true);
+    public static PluginLoadResult Check(string path)
+    {
+        PluginLoadResult result = Open(path, keepInformation: true);
+        if (result.Package is not { } package)
+        {
+            return result;
+        }
+
+        // A game that saves in text form drops these, as Emuera's text saves have no place for them.
+        IEnumerable<Diagnostic> notKept = package.Module.StaticVariables
+            .Where(static v => v.IsSavedata && !BuiltinVariableCatalog.CaseInsensitive.ContainsKey(v.Name)
+                && v.Dimensions.Length >= (v.ValueKind == VariableValueKind.Str ? 2 : 3))
+            .Select(v => PluginProblems.Warning(
+                "HPX1140",
+                result.Location,
+                "A text save does not keep '{0}': 3-D numbers and 2-D or 3-D strings are kept only by binary saves.",
+                v.Name));
+        return result with { Problems = PluginProblems.Limit([.. result.Problems, .. notKept], result.Location) };
+    }
 
     private static PluginLoadResult Open(string path, bool keepInformation)
     {
