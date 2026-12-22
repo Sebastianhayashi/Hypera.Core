@@ -6,6 +6,8 @@ namespace Hypera.Compiler;
 
 public sealed partial class ExpressionParser
 {
+    internal const string TooManyArgumentsKey = "diag.ERA1922.TooMany";
+
     private ExprNode BindExtensionFunctionCall(
         ExtensionDeclaration declaration,
         ImmutableArray<ExprNode?> rawArgs,
@@ -72,7 +74,7 @@ public sealed partial class ExpressionParser
                     filePath,
                     null,
                     [declaration.Name, count.ToString(), declaration.DeclaredForm, readable.ToString()],
-                    "diag.ERA1922.TooMany");
+                    TooManyArgumentsKey);
                 return [];
             }
         }

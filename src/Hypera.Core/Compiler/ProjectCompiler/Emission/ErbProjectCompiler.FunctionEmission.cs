@@ -227,7 +227,7 @@ public sealed partial class ErbProjectCompiler
 
         private bool IsNeverPutOff(int prevDiagCount) =>
             !_options.CompatiErrorLine
-            && _diagnostics.ToImmutableArray().Skip(prevDiagCount).Any(static d => d.MessageKey == StrFormParser.PercentSignKey);
+            && _diagnostics.AnyFrom(prevDiagCount, static d => d.MessageKey is StrFormParser.PercentSignKey or ExpressionParser.TooManyArgumentsKey);
 
         private static bool IsForceSetArgOrStructuralInstruction(BuiltinInstructionSpec spec) =>
             (spec.Traits & InstructionTraitFlags.ForceSetArg) != 0

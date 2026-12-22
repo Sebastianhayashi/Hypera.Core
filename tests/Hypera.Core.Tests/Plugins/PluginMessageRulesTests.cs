@@ -39,6 +39,7 @@ public sealed class PluginMessageRulesTests : IDisposable
     [InlineData("HEAL HP:RESULT", "HP")]
     [InlineData("HEAL CFLAG:MASTER:2", "CFLAG")]
     [InlineData("HEAL CFLAG:2", "CFLAG")]
+    [InlineData("HEAL CFLAG:1", "CFLAG")]
     public void IndexOnAByReferenceArgument_IsAWarningThatSaysItIsIgnored(string line, string variable)
     {
         CompilationResult result = Compile($"@MAIN\n{line}\n", RefHeader);
@@ -59,8 +60,36 @@ public sealed class PluginMessageRulesTests : IDisposable
     [InlineData("HEAL HP:0")]
     [InlineData("HEAL CFLAG")]
     [InlineData("HEAL CFLAG:MASTER:0")]
+    [InlineData("HEAL CFLAG:1:0")]
     public void AByReferenceArgumentThatMeansTheWholeArray_HasNoWarning(string line) =>
         Assert.DoesNotContain(Compile($"@MAIN\n{line}\n", RefHeader).Diagnostics, d => d.Code == "ERA1938");
+
+    [Theory]
+    [InlineData("GO CFLAG:1:2")]
+    [InlineData("GO CFLAG:1:0")]
+    public void AByReferenceArgumentOfACharacterVariable_IsThatCharactersWholeArray(string line)
+    {
+        using var kit = new LinkerTestKit();
+        PluginPackage plugin = kit.Plugin("a.b", "@H(V)\n#DIM REF V\nV:0 = 100\n", ["GO(REF a)=H"]);
+        using HyperaGameHost host = LinkerTestKit.Game(
+            $"@MAIN\nADDVOIDCHARA\nADDVOIDCHARA\nTARGET = 0\n{line}\nPRINTFORML {{CFLAG:0:0}},{{CFLAG:1:0}},{{CFLAG:1:2}}\n",
+            "#HPR_INSTR GO(REF a)\n",
+            [plugin]);
+
+        Assert.Equal("0,100,0\n", LinkerTestKit.Run(host));
+    }
+
+    /// <summary>A line that is only looked at when it runs would stop the game there instead.</summary>
+    [Theory]
+    [InlineData("ZZ = SUM({0})")]
+    [InlineData("PRINTFORML {{SUM({0})}}")]
+    public void TooManyArgumentsInAnExpression_AreAnErrorWhereTheyAreWritten(string line)
+    {
+        string arguments = string.Join(",", Enumerable.Repeat("1", SymbolTable.HandlerArgSize + 1));
+        CompilationResult result = Compile($"@MAIN\n{string.Format(line, arguments)}\n", "#HPR_FUNC SUM(INT...)\n#DIM ZZ\n");
+
+        Assert.Equal(DiagnosticSeverity.Error, Assert.Single(result.Diagnostics, d => d.Code == "ERA1922").Severity);
+    }
 
     [Theory]
     [InlineData("#DIM COUNT", "ERA1207")]
@@ -156,6 +185,16 @@ public sealed class PluginMessageRulesTests : IDisposable
             Assert.Contains(plugins, fromPlugin, StringComparison.Ordinal);
             Assert.DoesNotContain(plugins, game, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void ExistVar_AnswersZeroForAWrongName()
+    {
+        const string Line = "PRINTFORML {EXISTVAR(\"NOPE\")}";
+        PluginPackage plugin = _kit.Plugin("a.b", $"@H\n{Line}\n", ["GO()=H"]);
+        using HyperaGameHost host = LinkerTestKit.Game($"@MAIN\n{Line}\nGO\n", "#HPR_INSTR GO()\n", [plugin]);
+
+        Assert.Equal("0\n0\n", LinkerTestKit.Run(host));
     }
 
     private static string Fault(HyperaGameHost host, string language)
