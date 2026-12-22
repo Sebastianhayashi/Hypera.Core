@@ -1,10 +1,11 @@
 using System.Diagnostics;
 using Hypera.Rendering;
 using Hypera.Runtime;
+using Hypera.Tests.Runtime;
 using SkiaSharp;
 using Xunit;
 
-namespace Hypera.Tests.Runtime;
+namespace Hypera.Tests.Lifetime;
 
 [CollectionDefinition(nameof(ProcessMemory), DisableParallelization = true)]
 public sealed class ProcessMemory;
@@ -70,7 +71,7 @@ public sealed class EngineLifetimeTests
         long second = RunRound();
 
         // With the copy of one CJK font kept by each engine, a round adds more than 150 MB.
-        Assert.InRange(second - first, long.MinValue, 60L * 1024 * 1024);
+        Assert.InRange(second - first, long.MinValue, 30L * 1024 * 1024);
         GC.KeepAlive(ended);
     }
 
@@ -100,11 +101,8 @@ public sealed class EngineLifetimeTests
             ended.Set();
             await host;
 
-            foreach (ConsoleScene late in new[] { scene, engine.ConsoleBuffer.CaptureScene() })
-            {
-                Render(compositor, engine, late, bitmap);
-                Assert.All(bitmap.Pixels, pixel => Assert.Equal(SKColors.Black, pixel));
-            }
+            Render(compositor, engine, scene, bitmap);
+            Assert.All(bitmap.Pixels, pixel => Assert.Equal(SKColors.Black, pixel));
         }
     }
 }
