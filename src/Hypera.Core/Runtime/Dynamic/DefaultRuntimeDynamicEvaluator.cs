@@ -310,7 +310,13 @@ public sealed partial class DefaultRuntimeDynamicEvaluator : IDynamicEvaluator
                 return 0L;
             }
 
-            lookup = left.Length + 1 + right.Length == trimmed.Length ? trimmed : $"{left}@{right}";
+            lookup = engine.ScopedVariableName(left.Length + 1 + right.Length == trimmed.Length ? trimmed : $"{left}@{right}");
+
+            // A variable of another plugin, or of a plugin when the game asks.
+            if (lookup.EndsWith('\u0001'))
+            {
+                return 0L;
+            }
         }
         else
         {

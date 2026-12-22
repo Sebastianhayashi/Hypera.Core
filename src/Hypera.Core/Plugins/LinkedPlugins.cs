@@ -32,7 +32,35 @@ internal sealed class PluginUnit
     /// <summary>The plugin's static variables, from the name its own code uses to the name they are stored under.</summary>
     public required IReadOnlyDictionary<string, string> Variables { get; init; }
 
+    /// <summary>Its event functions, by the name that they share. They are not among <see cref="Functions"/>.</summary>
+    public required IReadOnlyDictionary<string, EventFunctionGroup> Events { get; init; }
+
+    /// <summary>A variable name that is told apart from an earlier one of the same spelling; <c>~</c> is in no identifier.</summary>
+    public static string Numbered(string name, int number)
+    {
+        int at = name.IndexOf('@');
+        string suffix = "~" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return at < 0 ? name + suffix : name[..at] + suffix + name[at..];
+    }
+
     /// <summary>The name a function of this plugin has in the linked module, without the plugin's id.</summary>
+    /// <summary>The function that a name means, also when it is the name of event functions.</summary>
+    public bool TryGetNamedFunction(string name, out int functionId)
+    {
+        if (Functions.TryGetValue(name, out functionId))
+        {
+            return true;
+        }
+
+        if (Events.TryGetValue(name, out EventFunctionGroup? group) && !group.OrderedHandlers.IsEmpty)
+        {
+            functionId = group.OrderedHandlers.MinBy(static h => h.DefinitionOrder).FunctionId;
+            return true;
+        }
+
+        return false;
+    }
+
     public string ShortName(string linkedName) => linkedName[(Id.Length + 1)..];
 
     public string LinkedName(string name) => Id + "!" + name;
@@ -82,6 +110,24 @@ internal sealed class LinkedPlugins
     }
 
     /// <summary>The plugin whose function a name such as <c>LOCAL@id!FUNC</c> belongs to.</summary>
+    /// <summary>Whether a script of <paramref name="asker"/>, or of the game, can name the variable stored under a name.</summary>
+    public bool CanName(PluginUnit? asker, string storedName)
+    {
+        PluginUnit? owner = SlotsByName.TryGetValue(storedName, out int slotId)
+            ? TryGetDescriptor(slotId)?.Owner
+            : OwnerOfFunctionStatic(storedName);
+        return owner is not null
+            ? owner == asker
+            : asker is null || string.Equals(ScopeVariableName(asker, storedName), storedName, StringComparison.Ordinal);
+    }
+
+    /// <summary>The plugin whose event functions run under a name such as <c>id!EVENTTURNEND</c>.</summary>
+    public PluginUnit? OwnerOfEvent(string eventName)
+    {
+        int end = eventName.IndexOf('!');
+        return end < 0 ? null : Units.FirstOrDefault(u => eventName.AsSpan(0, end).SequenceEqual(u.Id));
+    }
+
     public PluginUnit? OwnerOfFunctionStatic(string storedName)
     {
         int at = storedName.IndexOf('@');
@@ -107,9 +153,14 @@ internal sealed class LinkedPlugins
 
             // LOCAL and ARG of an own function have no descriptor when the plugin never uses them.
             int at = name.IndexOf('@');
-            if (at > 0 && owner.Functions.TryGetValue(name[(at + 1)..], out int functionId))
+            if (at > 0 && owner.TryGetNamedFunction(name[(at + 1)..], out int functionId))
             {
-                return name[..(at + 1)] + owner.LinkedName(owner.Package.Module.Functions[functionId - owner.FunctionBase].Name);
+                string candidate = name[..(at + 1)] + owner.LinkedName(owner.Package.Module.Functions[functionId - owner.FunctionBase].Name);
+
+                // Taken by a function of another spelling, which the game's rule for case does not keep apart.
+                return SlotsByName.ContainsKey(candidate)
+                    ? owner.StoredName(PluginUnit.Numbered(name[..(at + 1)] + owner.Package.Module.Functions[functionId - owner.FunctionBase].Name, functionId - owner.FunctionBase))
+                    : candidate;
             }
         }
 

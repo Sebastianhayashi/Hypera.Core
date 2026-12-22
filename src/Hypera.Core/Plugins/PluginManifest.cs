@@ -27,6 +27,7 @@ public sealed record PluginManifest
     private const int MaxIdLength = 64;
     private const int MaxNameLength = 128;
     private const int MaxTextLength = 256;
+    private const int MaxLabelLength = 80;
 
     public required string Id { get; init; }
     public required PluginVersion Version { get; init; }
@@ -130,7 +131,7 @@ public sealed record PluginManifest
             string? id = String(fields, "id", "id", required: true, MaxIdLength);
             if (id is not null && !IsValidId(id))
             {
-                Error("HPX1005", "Field '{0}': '{1}' may only contain lowercase letters, digits, dots and hyphens, and must start and end with a letter or digit.", "id", id);
+                Error("HPX1005", "Field '{0}': '{1}' may only contain lowercase letters, digits, dots and hyphens. No part between dots may be empty or begin or end with a hyphen, the first part may not be a device name of Windows (con, nul, com1, ...), and the last may not be json, hpx, tmp or old.", "id", id);
             }
 
             string? versionText = String(fields, "version", "version", required: true, MaxTextLength);
@@ -147,8 +148,8 @@ public sealed record PluginManifest
                 Error("HPX1007", "Field '{0}': '{1}' is not a major.minor interface version.", "engine", engineText);
             }
 
-            string? name = String(fields, "name", "name", required: false, MaxTextLength);
-            string? author = String(fields, "author", "author", required: false, MaxTextLength);
+            string? name = Label(fields, "name");
+            string? author = Label(fields, "author");
 
             int priority = 0;
             if (fields.TryGetValue("priority", out JsonElement priorityElement)
@@ -361,14 +362,76 @@ public sealed record PluginManifest
         {
             foreach (Rune rune in value.EnumerateRunes())
             {
-                if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
-                    or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                if (IsHidden(rune))
                 {
                     return true;
                 }
             }
 
             return false;
+        }
+
+        private static bool IsHidden(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control
+            or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+
+        /// <summary>
+        /// A text that hosts show beside other text, trimmed; null when there is none. It may hold nothing that
+        /// changes how its surroundings read or that cannot be seen.
+        /// </summary>
+        private string? Label(Dictionary<string, JsonElement> fields, string field)
+        {
+            if (!fields.TryGetValue(field, out JsonElement element))
+            {
+                return null;
+            }
+
+            if (element.ValueKind != JsonValueKind.String)
+            {
+                TypeError(field, "String", "a string");
+                return null;
+            }
+
+            string value = element.GetString()!;
+            string trimmed = value.Trim();
+            if (value.Length == 0 || trimmed.EnumerateRunes().Count() > MaxLabelLength || !CanBeShown(value))
+            {
+                Error("HPX1008", "Field '{0}' must have 1 to {1} characters and no control or invisible formatting characters.", field, MaxLabelLength.ToString(CultureInfo.InvariantCulture));
+                return null;
+            }
+
+            return trimmed.Length == 0 ? null : trimmed;
+        }
+
+        private static bool CanBeShown(string text)
+        {
+            bool afterCharacter = false;
+            foreach (Rune rune in text.EnumerateRunes())
+            {
+                // A variation selector picks the shape of the character before it, as in some Japanese names.
+                if (rune.Value is (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0100 and <= 0xE01EF))
+                {
+                    if (!afterCharacter)
+                    {
+                        return false;
+                    }
+
+                    afterCharacter = false;
+                    continue;
+                }
+
+                if (IsHidden(rune)
+                    || Rune.GetUnicodeCategory(rune) == UnicodeCategory.OtherNotAssigned
+                    // Characters of other categories that show nothing.
+                    || rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or (>= 0x180B and <= 0x180F)
+                        or 0x2800 or 0x3164 or 0xFFA0 or (>= 0xE0000 and <= 0xE0FFF))
+                {
+                    return false;
+                }
+
+                afterCharacter = !Rune.IsWhiteSpace(rune);
+            }
+
+            return true;
         }
 
         private bool IsArray(JsonElement element, string field, int maxItems)
@@ -405,10 +468,24 @@ public sealed record PluginManifest
 
         private static string Shorten(string text) => text.Length <= 64 ? text : text[..64];
 
-        private static bool IsValidId(string id) =>
-            char.IsAsciiLetterOrDigit(id[0])
-            && char.IsAsciiLetterOrDigit(id[^1])
-            && id.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '-');
+        // An id names files and folders, so it must be a name that every system takes and that no host uses itself.
+        private static bool IsValidId(string id)
+        {
+            if (!id.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '-'))
+            {
+                return false;
+            }
+
+            string[] parts = id.Split('.');
+            return parts.All(static p => p.Length > 0 && p[0] != '-' && p[^1] != '-')
+                && !IsDeviceName(parts[0])
+                && parts[^1] is not ("json" or "hpx" or "tmp" or "old");
+        }
+
+        private static bool IsDeviceName(string name) =>
+            name is "con" or "prn" or "aux" or "nul"
+            || (name.Length == 4 && (name.StartsWith("com", StringComparison.Ordinal) || name.StartsWith("lpt", StringComparison.Ordinal))
+                && char.IsAsciiDigit(name[3]));
 
         private static bool IsIdentifier(string name) =>
             !char.IsDigit(name[0]) && name.All(static c => char.IsLetterOrDigit(c) || c == '_');

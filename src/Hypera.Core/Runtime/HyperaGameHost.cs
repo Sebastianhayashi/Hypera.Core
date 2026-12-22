@@ -784,6 +784,7 @@ public sealed class HyperaGameHost : IDisposable
             opts.DisplaySink,
             opts.DatabaseBackendFactory,
             effectiveBoundary);
+        using var unfinished = new UnfinishedEngine { Engine = engine };
         if (opts.MaxSpriteCacheBytes.HasValue)
         {
             engine.Sprites.MaxDecodedCacheBytes = opts.MaxSpriteCacheBytes.Value;
@@ -838,7 +839,7 @@ public sealed class HyperaGameHost : IDisposable
 
         if (fallback is not null)
         {
-            engine.PrintSingleLine(HyperaLocalizer.Default.Format("diag.heb.fallback_to_source", null, null, fallback.FoundVersion.ToString(CultureInfo.InvariantCulture)));
+            engine.PrintSingleLine(HyperaLocalizer.Default.Format("diag.heb.fallback_to_source", opts.Language, null, fallback.FoundVersion.ToString(CultureInfo.InvariantCulture)));
         }
 
         // 9. Optionally enter BEGIN TITLE lifecycle
@@ -849,6 +850,7 @@ public sealed class HyperaGameHost : IDisposable
         }
 
         Report(progress, 100, "Ready");
+        unfinished.Engine = null;
         return new HyperaGameHost(
             engine,
             vfs,
@@ -865,6 +867,17 @@ public sealed class HyperaGameHost : IDisposable
             Binding = binding,
             PrebuiltBytecodeFallback = fallback,
         };
+    }
+
+    /// <summary>
+    /// Releases what a cancelled or failed load built, because no caller ever gets the engine to dispose it.
+    /// The audio backend is left alone: it is the host's, which may load again.
+    /// </summary>
+    private sealed class UnfinishedEngine : IDisposable
+    {
+        public required EmueraEngine? Engine { get; set; }
+
+        public void Dispose() => Engine?.ReleaseDrawingResources();
     }
 
     private static bool HasPrebuiltBytecode(IVirtualFileSystem vfs)

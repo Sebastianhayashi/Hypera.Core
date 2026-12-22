@@ -110,6 +110,11 @@ public sealed partial class EmueraEngine : IDisposable
             concreteVars.EnvironmentProvider = () => HostEnvironment;
             concreteVars.CurrentFileProvider = ResolveCurrentSourceFile;
             concreteVars.CurrentLineProvider = ResolveCurrentSourceLine;
+            if (module.Linked is not null)
+            {
+                concreteVars.IsOwnVariableOfCaller = IsVariableOfRunningPlugin;
+                concreteVars.CompatiRandOfCaller = () => (RunningPlugin?.Options ?? Module.CompilerOptions).CompatiRAND;
+            }
             concreteVars.CurrentFunctionProvider = () => _callStack.Count > 0 ? _callStack[^1].ScriptFunctionName : string.Empty;
         }
 
@@ -324,6 +329,12 @@ public sealed partial class EmueraEngine : IDisposable
 
     internal void EmitYieldFrame(long awaitMilliseconds, bool notifyRedrawFlush, DisplayFrameReason reason)
     {
+        // An evaluation has no time to give away: the wait that the game is in goes on.
+        if (_evaluations > 0)
+        {
+            return;
+        }
+
         LastAwaitMilliseconds = awaitMilliseconds;
         Status = EngineStepStatus.Yielded;
         if (notifyRedrawFlush)
@@ -373,6 +384,26 @@ public sealed partial class EmueraEngine : IDisposable
 
     /// <summary>The plugin whose function is on top of the call stack, or <see langword="null"/>.</summary>
     internal Plugins.PluginUnit? RunningPlugin => _callStack.Count > 0 ? _callStack[^1].Owner : null;
+
+    private bool IsVariableOfRunningPlugin(string name)
+    {
+        if (RunningPlugin is not { } plugin)
+        {
+            return false;
+        }
+
+        CallFrame frame = _callStack[^1];
+        if (frame.TryGetLocal(name, plugin.Options.IgnoreCase, out _) || plugin.Variables.ContainsKey(name))
+        {
+            return true;
+        }
+
+        // A static variable of the running function is stored as name@function.
+        return (uint)frame.FunctionId < (uint)Module.Functions.Length
+            && Module.Functions[frame.FunctionId] is { Segment: not null } function
+            && function.Segment.Owner == plugin
+            && plugin.Variables.ContainsKey($"{name}@{plugin.ShortName(function.Name)}");
+    }
 
     /// <summary>The stored name of a variable that the running script names.</summary>
     internal string ScopedVariableName(string name) =>
@@ -444,6 +475,17 @@ public sealed partial class EmueraEngine : IDisposable
                     EmitSnapshotInternal(DisplayFrameReason.Completed);
                 }
 
+                return Status;
+            }
+            catch (FlowChangedException) when (Status != EngineStepStatus.Completed)
+            {
+                // The next round runs what the change of flow left to do.
+            }
+            catch (FlowChangedException)
+            {
+                FlushPendingLine();
+                NotifyRedrawFlush();
+                EmitSnapshotInternal(DisplayFrameReason.Completed);
                 return Status;
             }
             catch (Exception ex) when (passiveDebugRecoveries < 64 && TryRecoverFromPassiveDebugPrintFault(ex))
@@ -781,13 +823,21 @@ public sealed partial class EmueraEngine : IDisposable
         ClearUndoHistory();
         _databaseSession?.Dispose();
         _databaseSession = null;
-        Graphics.Dispose();
-        Sprites.Dispose();
-        Fonts.Dispose();
+        ReleaseDrawingResources();
         Audio.Dispose();
         if (OwnsFileSystem)
         {
             FileSystem.Dispose();
         }
+    }
+
+    /// <summary>Gives back the fonts, canvases and pictures, which is most of what an engine holds natively.</summary>
+    internal void ReleaseDrawingResources()
+    {
+        // First: it waits for a host that is drawing a frame from the surfaces and sprites below.
+        Glyphs.Dispose();
+        Graphics.Dispose();
+        Sprites.Dispose();
+        Fonts.Dispose();
     }
 }

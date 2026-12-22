@@ -62,6 +62,12 @@ public sealed partial class VariableStore
         }
 
         ReadOnlySpan<char> prefix = name.AsSpan(0, atIdx);
+        int number = prefix.IndexOf('~');
+        if (number > 0)
+        {
+            prefix = prefix[..number];
+        }
+
         StringComparison prefixCmp = _compilerOptions.IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         PluginUnit? owner = _module?.Linked?.OwnerOfFunctionStatic(name);
         FunctionStaticDefaultSizes defaults = owner?.Package.Module.DefaultFunctionStaticSizes

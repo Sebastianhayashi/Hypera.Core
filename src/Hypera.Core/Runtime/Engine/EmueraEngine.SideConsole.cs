@@ -111,7 +111,15 @@ public sealed partial class EmueraEngine
             while (remainingBudget > 0 && _callStack.Count > savedCallDepth)
             {
                 int slice = Math.Min(remainingBudget, 50_000);
-                stepStatus = VmDispatcher.ExecuteStep(this, slice, minCallDepth: savedCallDepth);
+                try
+                {
+                    stepStatus = VmDispatcher.ExecuteStep(this, slice, minCallDepth: savedCallDepth);
+                }
+                catch (FlowChangedException)
+                {
+                    // As when the block changes the flow itself.
+                    stepStatus = EngineStepStatus.Completed;
+                }
                 remainingBudget -= slice;
 
                 if (stepStatus == EngineStepStatus.WaitingInput)

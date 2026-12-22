@@ -141,6 +141,7 @@ public sealed partial class EmueraEngine
     public bool TryEvaluateDebugExpression(string expression, out string formattedResult)
     {
         using var language = EngineText.Use(Language, Module);
+        using EvaluationScope evaluation = Evaluating();
         formattedResult = string.Empty;
         if (string.IsNullOrWhiteSpace(expression))
         {
@@ -208,7 +209,7 @@ public sealed partial class EmueraEngine
             formattedResult = intVal.ToString(CultureInfo.InvariantCulture);
             return true;
         }
-        catch (Exception intEx)
+        catch (Exception intEx) when (!EvaluationRefusedException.Is(intEx))
         {
             try
             {
@@ -221,6 +222,11 @@ public sealed partial class EmueraEngine
                 formattedResult = EngineText.Of("diag.runtime.eval_error", intEx.Message);
                 return false;
             }
+        }
+        catch (Exception refused)
+        {
+            formattedResult = EngineText.Of("diag.runtime.eval_error", refused.Message);
+            return false;
         }
     }
 
