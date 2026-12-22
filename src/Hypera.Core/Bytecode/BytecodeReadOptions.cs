@@ -3,7 +3,7 @@ using Hypera.VirtualFs;
 namespace Hypera.Bytecode;
 
 /// <summary>
-/// Defense-in-depth deserialization and static verification resource caps for <c>.heb</c> v4 bytecode modules.
+/// Defense-in-depth deserialization and static verification resource caps for <c>.heb</c> bytecode modules.
 /// Prevents tiny-file OOM bombs, integer overflows in array dimensions, and malformed VM metadata.
 /// </summary>
 public sealed record BytecodeReadOptions
@@ -29,6 +29,9 @@ public sealed record BytecodeReadOptions
     public int MaxRegisterCount { get; init; } = 65_535;
     public int MaxJumpTableCount { get; init; } = 200_000;
     public int MaxJumpTableEntryCount { get; init; } = 4_000_000;
+
+    /// <summary>Feature names that this engine accepts in a <c>FEAT</c> section. Replaced only by tests.</summary>
+    internal IReadOnlySet<string> SupportedFeatures { get; init; } = BytecodeFeatures.Supported;
 
     /// <summary>
     /// When <see langword="true"/>, <see cref="Persistence.BytecodeSerializer"/> automatically
