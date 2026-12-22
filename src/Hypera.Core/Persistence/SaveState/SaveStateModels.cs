@@ -322,7 +322,8 @@ internal sealed record CallFrameSaveState(
     long RepeatEnd,
     string? ActiveStrForm,
     string[] NestedStrForms,
-    FrameLocalSaveState[] LocalSlots);
+    FrameLocalSaveState[] LocalSlots,
+    int ArgumentCount = 0);
 
 internal sealed record EventDispatchCursorSaveState(
     string EventName,

@@ -195,13 +195,13 @@ public sealed partial class EmueraEngine
             Graphics.CommitPreparedRestore(preparedGraphics);
             Sprites.CommitPreparedRestore(preparedSprites);
 
-            List<CallFrame> restoredFrames = SaveStateCallStackMapper.RestoreCallFrames(payload.CallStack, FastVariables);
+            List<CallFrame> restoredFrames = SaveStateCallStackMapper.RestoreCallFrames(payload.CallStack, FastVariables, Module);
             List<EventDispatchCursor> restoredEvents = SaveStateCallStackMapper.RestoreEventCursors(payload.EventStack);
             _callStack.Clear();
             _callStack.AddRange(restoredFrames);
             _eventStack.Clear();
             _eventStack.AddRange(restoredEvents);
-            SystemFlow.RestoreSaveStateSnapshot(payload.SystemFlow, FastVariables);
+            SystemFlow.RestoreSaveStateSnapshot(payload.SystemFlow, FastVariables, Module);
 
             ConsoleBuffer.RestoreSaveStateSnapshot(payload.Console);
             ApplyEngineRuntimeSaveState(payload.Engine, opts.RestoreAudio);
@@ -373,7 +373,7 @@ public sealed partial class EmueraEngine
     private bool ValidateCallFramesAgainstModule(CallFrameSaveState[] frames, out string? error)
     {
         int fnCount = Module.Functions.Length;
-        int insnCount = Module.Instructions.Length;
+        int gameFnCount = Module.GameModule.Functions.Length;
         for (int i = 0; i < frames.Length; i++)
         {
             CallFrameSaveState fr = frames[i];
@@ -383,6 +383,16 @@ public sealed partial class EmueraEngine
                 return false;
             }
 
+            FunctionDescriptor function = Module.Functions[fr.FunctionId];
+
+            // Ids above the game's belong to plugins and move when the set of plugins changes.
+            if (fr.FunctionId >= gameFnCount && !string.Equals(function.Name, fr.FunctionName, StringComparison.Ordinal))
+            {
+                error = $"Call frame {i} was running '{fr.FunctionName}', which the enabled plugins do not provide.";
+                return false;
+            }
+
+            int insnCount = (function.Segment?.Instructions ?? Module.Instructions).Length;
             if (fr.ProgramCounter < 0 || fr.ProgramCounter > insnCount)
             {
                 error = $"Call frame {i} ('{fr.FunctionName}') has out-of-range PC {fr.ProgramCounter} (module has {insnCount} instructions).";

@@ -191,4 +191,35 @@ public sealed class PluginLinkerTests : IDisposable
         Assert.Equal("alice 1\nbob 2 300\nalice again 1 2\n", Run(host));
         Assert.Contains("'SECOND'", Assert.ThrowsAny<Exception>(() => Run(broken)).Message);
     }
+
+    [Fact]
+    public void SaveState_TakenInsidePluginCode_ResumesThere_AndIsRefusedWithoutThePlugin()
+    {
+        PluginPackage alice = _kit.Plugin(
+            "alice.ask",
+            "@H(ARG, ARG:1)\n#DIM SEEN\nSEEN = ARG\nINPUT\nPRINTFORML {SEEN} {RESULT} {HPR_ARGCOUNT()}\n",
+            ["ASK(INT a, INT b?)=H"]);
+        PluginPackage bob = _kit.Plugin("bob.ask", "@OTHER(ARG, ARG:1)\nPRINTL bob\n", ["ASK(INT a, INT b?)=OTHER"]);
+        const string Script = "@MAIN\nASK 7\nPRINTL done\n";
+        const string Declaration = "#HPR_INSTR ASK(INT a, INT b?)\n";
+        using HyperaGameHost first = Game(Script, Declaration, [alice]);
+        Assert.Equal(EngineStepStatus.WaitingInput, Start(first));
+        using var saved = new MemoryStream();
+        saved.Write(first.Engine.ExportSaveState());
+
+        using HyperaGameHost same = Game(Script, Declaration, [alice]);
+        using HyperaGameHost other = Game(Script, Declaration, [bob]);
+        using HyperaGameHost none = Game(Script, Declaration);
+
+        saved.Position = 0;
+        Assert.True(same.Engine.ImportSaveState(saved).Succeeded);
+        same.Engine.SubmitInput(new InputResponse(same.Engine.PendingInputRequest!.GenerationId, IntValue: 3));
+        Assert.Equal(EngineStepStatus.Completed, same.Engine.Step(10_000));
+        Assert.Contains("7 3 1\ndone\n", Output(same.Engine));
+        foreach (HyperaGameHost refused in new[] { other, none })
+        {
+            saved.Position = 0;
+            Assert.False(refused.Engine.ImportSaveState(saved).Succeeded);
+        }
+    }
 }

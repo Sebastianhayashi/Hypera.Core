@@ -118,7 +118,7 @@ public sealed partial class SystemFlowController
             SlotAvailableFlags: [.. _slotAvailableFlags]);
     }
 
-    internal void RestoreSaveStateSnapshot(SystemFlowSaveStateSnapshot snapshot, VariableStore? vars)
+    internal void RestoreSaveStateSnapshot(SystemFlowSaveStateSnapshot snapshot, VariableStore? vars, BytecodeModule module)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -141,7 +141,7 @@ public sealed partial class SystemFlowController
         _isCallTrainActive = snapshot.IsCallTrainActive;
         if (snapshot.SuspendedModalState is { } modal)
         {
-            List<CallFrame> frames = SaveStateCallStackMapper.RestoreCallFrames(modal.SavedCallStack, vars);
+            List<CallFrame> frames = SaveStateCallStackMapper.RestoreCallFrames(modal.SavedCallStack, vars, module);
             List<EventDispatchCursor> events = SaveStateCallStackMapper.RestoreEventCursors(modal.SavedEventStack);
             _suspendedModalState = new SuspendedSystemSnapshot(modal.FlowState, modal.CurrentPhase, frames, events);
         }
@@ -276,7 +276,8 @@ internal static class SaveStateCallStackMapper
                 RepeatEnd: frame.RepeatEnd,
                 ActiveStrForm: activeStrForm,
                 NestedStrForms: nestedStrForms,
-                LocalSlots: localStates);
+                LocalSlots: localStates,
+                ArgumentCount: frame.ArgumentCount);
         }
 
         return result;
@@ -432,7 +433,7 @@ internal static class SaveStateCallStackMapper
         return true;
     }
 
-    public static List<CallFrame> RestoreCallFrames(CallFrameSaveState[] savedFrames, VariableStore? vars)
+    public static List<CallFrame> RestoreCallFrames(CallFrameSaveState[] savedFrames, VariableStore? vars, BytecodeModule? module = null)
     {
         var restored = new List<CallFrame>(savedFrames.Length);
         if (savedFrames.Length == 0)
@@ -502,7 +503,14 @@ internal static class SaveStateCallStackMapper
                 DiscardCallerRegisterWrite = s.DiscardCallerRegisterWrite,
                 RepeatEnd = s.RepeatEnd,
                 LocalSlots = locals,
+                ArgumentCount = s.ArgumentCount,
             };
+
+            if (module is not null && (uint)s.FunctionId < (uint)module.Functions.Length)
+            {
+                frame.Code = module.Functions[s.FunctionId].Segment;
+                frame.Owner = frame.Code?.Owner;
+            }
 
             s.IntRegisters.AsSpan().CopyTo(frame.IntRegisters);
             s.StrRegisters.AsSpan().CopyTo(frame.StrRegisters);

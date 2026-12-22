@@ -48,10 +48,10 @@ public sealed partial class CallFrame
     public bool DiscardCallerRegisterWrite { get; internal set; }
     public FrameLocalStorage[] LocalSlots { get; init; } = [];
     public long RepeatEnd { get; set; }
-    internal CodeSegment? Code { get; init; }
+    internal CodeSegment? Code { get; set; }
 
     /// <summary>The plugin this frame runs for, or <see langword="null"/> for the game.</summary>
-    internal Plugins.PluginUnit? Owner { get; init; }
+    internal Plugins.PluginUnit? Owner { get; set; }
 
     /// <summary>How many arguments the function was called with, the answer of <c>HPR_ARGCOUNT</c>.</summary>
     public int ArgumentCount { get; internal set; }
