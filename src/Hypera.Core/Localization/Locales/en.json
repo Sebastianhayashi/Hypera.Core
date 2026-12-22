@@ -11,6 +11,8 @@
   "diag.replay_older_start_state": "This replay starts from a saved state made by an older Hypera, so it cannot be played.",
   "diag.savestate_newer_version": "This save state was made by a newer Hypera and cannot be loaded.",
   "diag.savestate_plugin_mismatch": "This save state was made inside plugin code, so it needs the same plugins. {0} Switch the plugins back to what they were, or load a normal save.",
+  "diag.replay_other_game": "This replay belongs to another version of the game.",
+  "diag.replay_behaves_differently": "This replay was recorded with Hypera {0}. The game or the engine behaves differently since: playback differs at input {1}.",
   "diag.replay_newer_version": "This replay was made by a newer Hypera and cannot be played.",
   "diag.replay_plugin_mismatch": "This replay was recorded with other plugins. {0} Switch the plugins back to what they were, then play it again.",
   "diag.plugin_differs.missing": "Plugin '{0}' version {1} is needed and is not in use.",

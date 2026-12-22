@@ -182,7 +182,9 @@ public sealed class ReplayPlayer : IDisposable
     private ReplayDivergence? CheckEngine()
     {
         string actualFingerprint = _engine.ComputeModuleFingerprint();
+        // A tape of the format before has the fingerprint of an older bytecode format: its digests tell instead.
         if (!_options.AllowFingerprintMismatch &&
+            _tape.Header.FormatVersion >= ReplayHeader.CurrentFormatVersion &&
             !string.IsNullOrWhiteSpace(_tape.Header.ModuleFingerprint) &&
             !string.Equals(actualFingerprint, _tape.Header.ModuleFingerprint, StringComparison.OrdinalIgnoreCase))
         {
@@ -190,7 +192,7 @@ public sealed class ReplayPlayer : IDisposable
                 ReplayDivergenceKind.FingerprintMismatch,
                 EventIndex: 0,
                 InputIndex: 0,
-                Message: $"Replay module fingerprint mismatch: tape expects '{_tape.Header.ModuleFingerprint}', loaded engine has '{actualFingerprint}'.",
+                Message: EngineText.Of("diag.replay_other_game"),
                 Expected: _tape.Header.ModuleFingerprint,
                 Actual: actualFingerprint);
         }
@@ -208,6 +210,9 @@ public sealed class ReplayPlayer : IDisposable
 
         return null;
     }
+
+    private string DescribeBehaviourChange() =>
+        EngineText.Of("diag.replay_behaves_differently", _tape.Header.EngineProtocolVersion, _currentInputIndex);
 
     private string DescribeInitialSnapshotFailure(SaveStateRestoreResult restore)
     {
@@ -365,7 +370,7 @@ public sealed class ReplayPlayer : IDisposable
                 ReplayDivergenceKind.FinalDigestMismatch,
                 _eventCursor,
                 _currentInputIndex,
-                $"Final state digest mismatch: tape expected '{_tape.Header.FinalStateDigest}', actual '{actualFinalDigest}'.",
+                DescribeBehaviourChange(),
                 Expected: _tape.Header.FinalStateDigest,
                 Actual: actualFinalDigest);
             LastDivergence = div;
@@ -626,7 +631,7 @@ public sealed class ReplayPlayer : IDisposable
                     ReplayDivergenceKind.StateDigestMismatch,
                     _eventCursor - 1,
                     _currentInputIndex,
-                    $"Deterministic state digest mismatch at input #{_currentInputIndex}: expected 0x{expected:x16}, actual 0x{actual:x16}.",
+                    DescribeBehaviourChange(),
                     Expected: expected.ToString("x16", CultureInfo.InvariantCulture),
                     Actual: actual.ToString("x16", CultureInfo.InvariantCulture));
             }

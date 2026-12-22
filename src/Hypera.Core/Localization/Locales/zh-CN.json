@@ -11,6 +11,8 @@
   "diag.replay_older_start_state": "这个回放从旧版本 Hypera 保存的存档状态开始，因此无法播放。",
   "diag.savestate_newer_version": "此即时存档由更新版本的 Hypera 制作，无法读取。",
   "diag.savestate_plugin_mismatch": "此即时存档是在插件代码运行中制作的，需要完全相同的插件。{0}请把插件恢复到当时的状态，或读取普通存档。",
+  "diag.replay_other_game": "这个录像属于游戏的另一个版本。",
+  "diag.replay_behaves_differently": "这个录像是用 Hypera {0} 录制的。此后游戏或引擎的行为有变化：回放在第 {1} 个输入处出现差异。",
   "diag.replay_newer_version": "此回放由更新版本的 Hypera 制作，无法播放。",
   "diag.replay_plugin_mismatch": "此回放录制时启用的插件与现在不同。{0}请把插件恢复到当时的状态后再播放。",
   "diag.plugin_differs.missing": "需要插件 '{0}' 版本 {1}，但现在没有启用。",
