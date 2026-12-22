@@ -60,14 +60,22 @@ public sealed class PluginPackage
     internal byte[] Bytecode { get; }
 
     /// <summary>Opens a plugin folder or a <c>.hpx</c> file. Problems are returned, not thrown.</summary>
-    public static PluginLoadResult Open(string path)
+    public static PluginLoadResult Open(string path) => Open(path, keepInformation: false);
+
+    /// <summary>
+    /// Opens a plugin as <see cref="Open(string)"/> does and, for a folder, also gives the compiler's information
+    /// messages, such as the names that are looked up in the game. For tools that check a plugin for its author.
+    /// </summary>
+    public static PluginLoadResult Check(string path) => Open(path, keepInformation: true);
+
+    private static PluginLoadResult Open(string path, bool keepInformation)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return Guard(path, () =>
         {
             if (Directory.Exists(path))
             {
-                return OpenFolder(path, ReadDirectory(path, out Diagnostic? problem), problem);
+                return OpenFolder(path, ReadDirectory(path, out Diagnostic? problem), problem, keepInformation);
             }
 
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -217,7 +225,11 @@ public sealed class PluginPackage
         return (manifest, sources);
     }
 
-    private static PluginLoadResult OpenFolder(string location, (byte[]? Manifest, PluginFiles Sources) folder, Diagnostic? problem)
+    private static PluginLoadResult OpenFolder(
+        string location,
+        (byte[]? Manifest, PluginFiles Sources) folder,
+        Diagnostic? problem,
+        bool keepInformation = false)
     {
         if (problem is { } found)
         {
@@ -235,7 +247,7 @@ public sealed class PluginPackage
         }
 
         CompilationResult compiled = Compile(folder.Sources);
-        problems = problems.AddRange(compiled.Diagnostics.Where(static d => d.Severity != DiagnosticSeverity.Info));
+        problems = problems.AddRange(compiled.Diagnostics.Where(d => keepInformation || d.Severity != DiagnosticSeverity.Info));
         if (problems.HasErrors())
         {
             return new(location, null, manifest!.Id, problems);
