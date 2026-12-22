@@ -35,6 +35,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public EngineSaveState CaptureSaveState(SaveStateCaptureOptions? options = null)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         SaveStateCaptureOptions opts = options ?? SaveStateCaptureOptions.Default;
 
@@ -224,6 +225,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public byte[] ExportSaveState(SaveStateCaptureOptions? options = null)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         SaveStateCaptureOptions opts = options ?? SaveStateCaptureOptions.Default;
         using EngineSaveState state = CaptureSaveState(opts);

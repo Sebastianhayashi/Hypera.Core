@@ -1,4 +1,3 @@
-using Hypera.Localization;
 using System.Globalization;
 using Hypera.Bytecode;
 using Hypera.Data;
@@ -53,8 +52,6 @@ public sealed partial class EmueraEngine
 
     internal long CheckSaveSlot(int slotNo, out string summary)
     {
-        // The summary reaches the script, which must not see the language of the user.
-        using var language = EngineText.Use("en");
         VariableStore vars = RequireVariableStore();
         if (_writableStorage is not null)
         {

@@ -87,6 +87,7 @@ public sealed class ReplayPlayer : IDisposable
     /// </summary>
     public ReplayStepResult Initialize(Func<long, INondeterministicBoundary, EmueraEngine>? cleanEngineFactory = null)
     {
+        using var language = EngineText.Use(_engine.Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_detached)
         {
@@ -197,6 +198,7 @@ public sealed class ReplayPlayer : IDisposable
     /// </summary>
     public ReplayStepResult StepNextInput()
     {
+        using var language = EngineText.Use(_engine.Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_detached)
         {
@@ -291,6 +293,7 @@ public sealed class ReplayPlayer : IDisposable
         Func<long, INondeterministicBoundary, EmueraEngine>? cleanEngineFactory = null,
         CancellationToken cancellationToken = default)
     {
+        using var language = EngineText.Use(_engine.Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (!_initialized)
@@ -352,6 +355,7 @@ public sealed class ReplayPlayer : IDisposable
         Func<long, INondeterministicBoundary, EmueraEngine>? cleanEngineFactory = null,
         CancellationToken cancellationToken = default)
     {
+        using var language = EngineText.Use(_engine.Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_detached)
         {
@@ -428,6 +432,7 @@ public sealed class ReplayPlayer : IDisposable
     /// </summary>
     public void DetachAndResumeLive()
     {
+        using var language = EngineText.Use(_engine.Language);
         if (_detached)
         {
             return;

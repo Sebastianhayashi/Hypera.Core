@@ -79,7 +79,6 @@ internal static partial class VmBuiltinExecutor
             return value;
         }
 
-        static string Text(long number) => number.ToString(CultureInfo.InvariantCulture);
         throw new ArgumentOutOfRangeException(
             paramName: null,
             EngineText.Of("diag.runtime_argument_out_of_range", name, index + 1, min, max, value));

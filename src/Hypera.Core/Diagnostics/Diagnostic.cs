@@ -269,10 +269,16 @@ public sealed class EmueraCompileException : Exception
 
     private static string LocalizedMessage(IReadOnlyList<Diagnostic> diagnostics)
     {
+        int errors = diagnostics.Count(static d => d.Severity == DiagnosticSeverity.Error);
+        if (errors == 0)
+        {
+            return EngineText.Of("diag.compile_failed_count", diagnostics.Count);
+        }
+
         Diagnostic first = diagnostics.First(static d => d.Severity == DiagnosticSeverity.Error);
         return EngineText.Of(
             "diag.compile_failed",
-            diagnostics.Count(static d => d.Severity == DiagnosticSeverity.Error),
+            errors,
             first.FormatFull(HyperaLocalizer.Default, EngineText.Language));
     }
 

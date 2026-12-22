@@ -433,6 +433,8 @@ public sealed partial class EmueraEngine
 
     private static long ValidateSaveHeaderBytes(byte[] bytes, GameBaseData gameBase, EraSaveFileType expectedType, out string message)
     {
+        // The text reaches the script, which must not see the language of the user.
+        using var language = EngineText.Use("en");
         try
         {
             EraSaveHeader header = EraSaveSerializer.PeekHeader(bytes);

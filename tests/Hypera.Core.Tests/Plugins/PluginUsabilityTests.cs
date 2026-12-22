@@ -278,4 +278,48 @@ public sealed class PluginUsabilityTests : IDisposable
         Assert.Contains("'a.b' 1.0.0", message, StringComparison.Ordinal);
         Assert.Equal(language != "en", message.Any(c => c > 0x3000));
     }
+
+    [Fact]
+    public void Script_CannotTellTheLanguageOfTheUser()
+    {
+        var printed = new List<string>();
+        foreach (string language in Languages)
+        {
+            var host = LinkerTestKit.Game(
+                "@MAIN\n#DIMS NAME = \"NOWHERE\"\n#DIM CODE\nTRYCCALLFORM %NAME%\nCATCH\nPRINTL caught\nENDCATCH\nCODE = CHKDATA(3)\nPRINTFORML {CODE} %RESULTS%\n");
+            var storage = new Hypera.VirtualFs.InMemoryWritableStorage();
+            storage.WriteAllBytes(storage.GetSaveSlotVirtualPath(3, host.Engine.Options.UseSaveFolder), "999\n1\nsummary\n__EMUERA_STRAT__\n"u8);
+            host.Engine.ConfigureWritableStorage(storage);
+            host.Engine.Language = language;
+
+            printed.Add(LinkerTestKit.Run(host).Replace("\r", ""));
+        }
+
+        Assert.StartsWith("caught\n4 Save data type mismatch", printed[0], StringComparison.Ordinal);
+        Assert.All(printed, text => Assert.Equal(printed[0], text));
+    }
+
+    [Fact]
+    public void TwoEnginesOnOneThread_EachSpeakTheirOwnLanguage()
+    {
+        const string script = "@MAIN\n#DIMS NAME = \"NOWHERE\"\nINPUT\nCALLFORM %NAME%\n";
+        var english = LinkerTestKit.Game(script).Engine;
+        var japanese = LinkerTestKit.Game(script).Engine;
+        english.Language = "en";
+        japanese.Language = "ja";
+        foreach (var engine in new[] { english, japanese })
+        {
+            engine.PushEntryFrame(engine.Module.Functions.First(f => f.Name == "MAIN"));
+            Assert.Equal(Hypera.Runtime.EngineStepStatus.WaitingInput, engine.Step(1000));
+        }
+
+        foreach (var engine in new[] { english, japanese })
+        {
+            engine.SubmitInput(new Hypera.Runtime.InputResponse(engine.PendingInputRequest!.GenerationId, IntValue: 0));
+            Assert.Equal(Hypera.Runtime.EngineStepStatus.Faulted, engine.Step(1000));
+        }
+
+        Assert.Equal("Target function '@NOWHERE' was not found.", english.FaultException!.Message);
+        Assert.Equal("呼び出し先の関数 '@NOWHERE' が見つかりません。", japanese.FaultException!.Message);
+    }
 }

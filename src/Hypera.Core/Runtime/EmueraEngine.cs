@@ -399,6 +399,7 @@ public sealed partial class EmueraEngine : IDisposable
     /// </summary>
     public void StartSystemFlow(SystemPhaseKind initialPhase = SystemPhaseKind.Title)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         SystemFlow.BeginPhase(initialPhase, isForceBegin: true);
         Status = EngineStepStatus.Running;
