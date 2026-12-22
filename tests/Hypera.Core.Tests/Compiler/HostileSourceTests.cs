@@ -1,0 +1,186 @@
+using System.Text;
+using Hypera.Compiler;
+using Hypera.Diagnostics;
+using Xunit;
+
+namespace Hypera.Tests.Compiler;
+
+public sealed class HostileSourceTests
+{
+    private const int ChainParts = 20_000;
+
+    [Theory]
+    [InlineData("paren", 100)]
+    [InlineData("call", 66)]
+    [InlineData("usercall", 66)]
+    [InlineData("subscript", 66)]
+    [InlineData("unary", 200)]
+    [InlineData("ternary", 200)]
+    [InlineData("form", 66)]
+    [InlineData("callForm", 66)]
+    [InlineData("formBraces", 33)]
+    [InlineData("yenAt", 33)]
+    [InlineData("default", 100)]
+    [InlineData("define", 100)]
+    [InlineData("constant", 100)]
+    [InlineData("select", 1024)]
+    public void Nesting_CompilesAtTheLimit_AndIsAnErrorBeyondIt(string construct, int limit)
+    {
+        OnSmallStack(() =>
+        {
+            Assert.Empty(Problems(Constructs[construct](limit)));
+
+            foreach (int depth in new[] { limit + 1, 20_000 })
+            {
+                Diagnostic first = Problems(Constructs[construct](depth))[0];
+                Assert.Contains(first.Code, new[] { "ERA1125", "ERA1129" });
+                Assert.True(first.Span.StartLine > 0);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("if")]
+    [InlineData("preprocessorIf")]
+    [InlineData("html")]
+    public void Nesting_WithoutRecursion_HasNoLimit(string construct) =>
+        OnSmallStack(() => Assert.Empty(Problems(Constructs[construct](20_000))));
+
+    [Fact]
+    public void FlatChains_CompileAndRun()
+    {
+        OnSmallStack(() =>
+        {
+            Assert.Equal(ChainParts, Run("A = 1\nR = " + Join("+", _ => "A")));
+            Assert.Equal(2 - ChainParts, Run("A = 1\nR = " + Join("-", _ => "A")));
+            Assert.Equal(1, Run("A = 1\nR = " + Join("&&", _ => "A")));
+            Assert.Equal(0, Run("R = " + Join("||", _ => "A")));
+            Assert.Equal(1, Run("A = 1\nIF " + Join("&&", _ => "A == 1") + "\nR = 1\nENDIF"));
+            Assert.Equal(ChainParts - 1, Run(
+                $"A = {ChainParts}\nIF A == 0\n" + Join("", i => $"ELSEIF A == {i + 1}\nR = {i}\n") + "ENDIF"));
+            Assert.Equal(1, Run($"A = {ChainParts - 1}\nSELECTCASE A\nCASE " + Join(",", i => $"{i}") + "\nR = 1\nENDSELECT"));
+            Assert.Equal(1, Run("SS = a5\nSELECTCASE SS\nCASE " + Join(",", i => $"\"a{i}\"") + "\nR = 1\nENDSELECT"));
+            Assert.Equal(ChainParts - 1, Run(
+                $"A = {ChainParts}\nR = " + Join(" ", i => $"A == {i + 1} ? {i} #") + " 7"));
+            Assert.Equal(ChainParts, Run("SS = x\nSSS '= " + Join("+", _ => "SS") + "\nR = STRLENS(SSS)"));
+            Assert.Equal(ChainParts, Run("SS = x\nSSS = " + Join("", _ => "%SS%") + "\nR = STRLENS(SSS)"));
+        });
+    }
+
+    [Fact]
+    public void GotoRing_Compiles() => OnSmallStack(() => Assert.Empty(Problems(
+        Title(Join("", i => $"$L{i}\nGOTO L{(i + 1) % ChainParts}\n")))));
+
+    [Fact]
+    public void StrayParenthesisAfterFunctionName_IsReportedOnce() =>
+        Assert.Single(Problems(Title("", rest: "@F, 1)\n")), d => d.Code == "ERA1109");
+
+    [Fact]
+    public void MacroAndRepetitionOnOneLine_AreAnError()
+    {
+        string ones = Repeat("+1", 300_000);
+        List<Diagnostic> problems = Problems(("#DEFINE MAC 1" + ones + "\n", "@SYSTEM_TITLE\nR = MAC" + ones + "\n"));
+
+        Assert.Equal("ERA1124", problems[0].Code);
+    }
+
+    [Fact]
+    public void DoublingTextConstants_StopAtTheLimit()
+    {
+        var header = new StringBuilder("#DIMS CONST K0 = \"0123456789\"\n");
+        for (int i = 1; i <= 40; i++)
+        {
+            header.Append($"#DIMS CONST K{i} = K{i - 1} + K{i - 1}\n");
+        }
+
+        Assert.Contains(Problems((header.ToString(), "@SYSTEM_TITLE\nQUIT\n")), d => d.Code == "ERA1521");
+    }
+
+    [Theory]
+    [InlineData("SS = %\"x\" * 4096 * 4096 * 64%")]
+    [InlineData("A = 2000000000\nSS = %\"x\", A%")]
+    [InlineData("A = 2000000000\nSS '= \"x\" * A")]
+    public void AbsurdTextSizes_AreScriptErrors(string body)
+    {
+        Exception error = Assert.ThrowsAny<Exception>(() => Run(body));
+
+        Assert.IsNotType<OutOfMemoryException>(error);
+    }
+
+    [Fact]
+    public void DeepTextGivenToStrFormAtRunTime_DoesNotEndTheProcess() => OnSmallStack(() => Record.Exception(
+        () => Run("SS '= \"{\" + \"ABS(\" * 3000 + \"1\" + \")\" * 3000 + \"}\"\nSSS = %STRFORM(SS)%")));
+
+    [Fact]
+    public void RefInAHeader_IsAnErrorOnItsLine()
+    {
+        Diagnostic problem = Problems(("#DIMS REF P3, ,\n", "@SYSTEM_TITLE\nCALL F\n@F\nP3:3 += 58\n"))[0];
+
+        Assert.Equal("ERA1509", problem.Code);
+        Assert.Equal(2, problem.Span.StartLine);
+    }
+
+    private static long Run(string body) => CompilerTestHarness
+        .CompileAndRun("@MAIN\n" + body + "\n", erhSource: "#DIMS SS\n#DIMS SSS\n").GetInt("R", 0);
+
+    private static string Join(string separator, Func<int, string> part) =>
+        string.Join(separator, Enumerable.Range(0, ChainParts).Select(part));
+
+    private static readonly Dictionary<string, Func<int, (string Header, string Source)>> Constructs = new()
+    {
+        ["paren"] = n => Title("R = " + Wrap("(", "A", ")", n)),
+        ["call"] = n => Title("R = " + Wrap("ABS(", "A", ")", n)),
+        ["usercall"] = n => Title("R = " + Wrap("F(", "A", ")", n), rest: "@F(ARG)\n#FUNCTION\nRETURNF ARG\n"),
+        ["subscript"] = n => Title("R = " + Wrap("A:(", "0", ")", n)),
+        ["unary"] = n => Title("R = " + Repeat("!", n) + "A"),
+        ["ternary"] = n => Title("R = " + Wrap("A ? ", "1", " # 0", n)),
+        ["form"] = n => Title("SS '= " + Wrap("@\"%", "SS", "%\"", n)),
+        ["formBraces"] = n => Title("SS '= @\"" + Wrap("{TOINT(@\"", "1", "\")}", n) + "\""),
+        ["yenAt"] = n => Title("PRINTFORML " + Wrap("\\@ A ? y # %@\"", "x", "\"% \\@", n)),
+        ["callForm"] = n => Title("CALLFORM F%" + Wrap("@\"%", "SS", "%\"", n) + "%", rest: "@F\n"),
+        ["default"] = n => Title("CALL F", rest: "@F(ARG = " + Wrap("(", "1", ")", n) + ")\n"),
+        ["define"] = n => ("#DEFINE MM " + Wrap("(", "1", ")", n) + "\n", "@SYSTEM_TITLE\nR = MM\n"),
+        ["constant"] = n => ("#DIM CONST KK = " + Wrap("(", "1", ")", n) + "\n", "@SYSTEM_TITLE\nR = KK\n"),
+        ["select"] = n => Title(Repeat("SELECTCASE A\nCASE 0\n", n) + "R = 1\n" + Repeat("ENDSELECT\n", n)),
+        ["if"] = n => Title(Repeat("IF A == 0\n", n) + "R = 1\n" + Repeat("ENDIF\n", n)),
+        ["preprocessorIf"] = n => Title(Repeat("[IF_DEBUG]\n", n) + "R = 1\n" + Repeat("[ENDIF]\n", n)),
+        ["html"] = n => Title("HTML_PRINT \"" + Wrap("<b>", "x", "</b>", n) + "\""),
+    };
+
+    private static (string Header, string Source) Title(string body, string rest = "") =>
+        ("", "@SYSTEM_TITLE\n" + body + "\n" + rest);
+
+    private static string Repeat(string part, int times) => new StringBuilder().Insert(0, part, times).ToString();
+
+    private static string Wrap(string open, string middle, string close, int times) =>
+        Repeat(open, times) + middle + Repeat(close, times);
+
+    private static List<Diagnostic> Problems((string Header, string Source) script)
+    {
+        CompilationResult result = CompilerTestHarness.CompileSingleErb(
+            script.Source, "#DIMS SS\n" + script.Header, throwOnError: false);
+        return [.. result.Diagnostics];
+    }
+
+    // The compiler runs on whatever thread the program around it has; 1 MB is the smallest of them.
+    private static void OnSmallStack(Action action)
+    {
+        Exception? failure = null;
+        var thread = new Thread(
+            () =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            },
+            1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+}

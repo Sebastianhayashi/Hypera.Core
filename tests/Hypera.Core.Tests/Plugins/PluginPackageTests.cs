@@ -26,6 +26,8 @@ public sealed class PluginPackageTests : IDisposable
     [InlineData("""{"schema":1,"id":"a","version":"1.0","engine":"6.0"}""", "HPX1006", "version")]
     [InlineData("""{"schema":1,"id":"a","version":"1.0.0","engine":"6"}""", "HPX1007", "engine")]
     [InlineData("""{"schema":1,"id":"a","version":"1.0.0","engine":"6.0","name":""}""", "HPX1008", "name")]
+    [InlineData("""{"schema":1,"id":"a","version":"1.0.0","engine":"6.0","name":"\u202eabc"}""", "HPX1008", "name")]
+    [InlineData("""{"schema":1,"id":"a","version":"1.0.0","engine":"6.0","author":"a\u200bb"}""", "HPX1008", "author")]
     [InlineData("""{"schema":1,"id":"a","version":"1.0.0","engine":"6.0","priority":1.5}""", "HPX1003", "priority")]
     [InlineData("""{"schema":1,"id":"a","id":"b","version":"1.0.0","engine":"6.0"}""", "HPX1010", "id")]
     [InlineData("""{"schema":1,"id":"a","version":"1.0.0","engine":"6.0","instructions":[{"name":"1X","handler":"H"}]}""", "HPX1011", "instructions[0].name")]
@@ -43,6 +45,26 @@ public sealed class PluginPackageTests : IDisposable
         Diagnostic problem = Assert.Single(problems, p => p.Code == code);
         Assert.Contains(field, problem.Message);
         AssertLocalized(problem);
+    }
+
+    [Fact]
+    public void Open_AbsurdTextSizeInASource_DoesNotThrow()
+    {
+        string folder = Plugin(_dir.Root, "p", Manifest("a"), "@FADE_MAIN(ARG, ARG:1)\nLOCALS = %\"x\" * 4096 * 4096 * 64%\n");
+
+        Assert.Equal("a", PluginPackage.Open(folder).Id);
+    }
+
+    [Fact]
+    public void Open_ListsOnlySoManyProblems_AndSaysHowManyMore()
+    {
+        string script = Script + string.Concat(Enumerable.Range(0, 2000).Select(i => $"@F{i}\nX = NOSUCH{i}\n"));
+
+        ImmutableArray<Diagnostic> problems = PluginPackage.Open(Plugin(_dir.Root, "p", Manifest("a"), script)).Problems;
+
+        Assert.Equal(101, problems.Length);
+        Assert.Equal("HPX1106", problems[^1].Code);
+        AssertLocalized(problems[^1]);
     }
 
     [Fact]
