@@ -1,3 +1,5 @@
+using Hypera.Diagnostics;
+using Hypera.Localization;
 using Hypera.Persistence.Replay;
 using Hypera.Plugins;
 using Hypera.Runtime;
@@ -71,16 +73,74 @@ public sealed class PluginToolRepairTests : IDisposable
     }
 
     [Theory]
-    [InlineData("x/plugins.json", "plugins.json")]
+    [InlineData("x/plugins.json,x/ERB/a.ERB", "plugins.json")]
     [InlineData("x/inner/plugin.json", "x/inner/plugin.json")]
-    [InlineData("x/notes.txt", "plugins/x")]
-    public void AFolderWithoutAUsableManifest_StopsPacking(string file, string named)
+    [InlineData("x/ERB/deeper/a.ERB", "plugins/x")]
+    [InlineData("x/a.erh", "plugins/x")]
+    public void AFolderWithoutAUsableManifest_StopsPacking(string files, string named)
     {
-        string path = Path.Combine(Plugins, file);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "{}");
+        Files(files);
 
         Refused("plugins/x", named);
+    }
+
+    [Theory]
+    [InlineData("OldData/words.txt")]
+    [InlineData("x/notes.txt,x/plugins.json")]
+    [InlineData("x/a/b/c/deep.ERB")]
+    public void AFolderThatIsNoAttemptAtAPlugin_IsDataOfTheGame(string files)
+    {
+        Files(files);
+
+        ShippedPlugins shipped = PluginPackageWriter.PackShipped(Project);
+
+        Assert.Empty(shipped.Results);
+        Assert.All(files.Split(','), file => Assert.False(shipped.IsSource("plugins/" + file)));
+    }
+
+    [Fact]
+    public void AFolderOfDataWithTheNameOfAPluginFile_StopsPacking()
+    {
+        Folder(Plugins, "x");
+        Files("x.hpx/words.txt");
+
+        Refused("plugins/x.hpx", "plugins/x");
+    }
+
+    [Theory]
+    [InlineData("en", "plugin.json is not valid JSON (line 2, column 2).")]
+    [InlineData("zh-CN", "plugin.json 不是有效的 JSON（第 2 行第 2 列）。")]
+    public void DamagedJson_IsSaidInTheUsersLanguage_WithItsPlace(string language, string said)
+    {
+        string folder = Folder(Plugins, "x");
+        File.WriteAllText(Path.Combine(folder, "plugin.json"), "{\n}}");
+
+        Diagnostic problem = Assert.Single(PluginPackage.Open(folder).Problems);
+
+        Assert.Equal(said, problem.FormatMessage(HyperaLocalizer.Default, language));
+    }
+
+    [Theory]
+    [InlineData("en", "This save state was made by a newer Hypera and cannot be loaded.")]
+    [InlineData("zh-CN", "此即时存档由更新版本的 Hypera 制作，无法读取。")]
+    public void ASaveStateOfANewerVersion_IsSaidInTheUsersLanguage(string language, string said)
+    {
+        using HyperaGameHost host = Game(Script, Header, [Saying("alice.save")]);
+        host.Engine.Language = language;
+        byte[] state = host.Engine.ExportSaveState();
+        state[4] = 99;
+
+        Assert.Equal(said, host.Engine.ImportSaveState(state).ErrorMessage);
+    }
+
+    private void Files(string files)
+    {
+        foreach (string file in files.Split(','))
+        {
+            string path = Path.Combine(Plugins, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{}");
+        }
     }
 
     [Fact]

@@ -104,7 +104,15 @@ public sealed record PluginManifest
                 SourceSpan stopped = ex is JsonException { LineNumber: { } line, BytePositionInLine: { } column }
                     ? _positions.Find(line, column)
                     : _positions.Find(string.Empty);
-                Problems.Add(PluginProblems.Error("HPX1001", path, "plugin.json is not valid: {0}", ex.Message) with { Span = stopped });
+                // What .NET says about it is English and about its own classes, so the player is not shown it.
+                Diagnostic problem = ex is JsonException
+                    ? PluginProblems.Error(
+                        "HPX1001", path, "plugin.json is not valid JSON (line {0}, column {1}).",
+                        stopped.StartLine.ToString(CultureInfo.InvariantCulture), stopped.StartColumn.ToString(CultureInfo.InvariantCulture))
+                        with { MessageKey = "diag.HPX1001.Syntax" }
+                    : PluginProblems.Error("HPX1001", path, "plugin.json is not valid: a text in it is not valid Unicode.")
+                        with { MessageKey = "diag.HPX1001.Text" };
+                Problems.Add(problem with { Span = stopped });
                 return null;
             }
         }

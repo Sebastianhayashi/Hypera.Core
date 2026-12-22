@@ -28,8 +28,10 @@ public static class PluginPackageWriter
 
     /// <summary>
     /// Checks what lies in <c>plugins/</c> of a game project and compiles the plugin folders there to the files that
-    /// the game package carries in their place. Every <c>.hpx</c> file and folder has to be a plugin that this engine
-    /// can use, and no two may be the same file or plugin. The results tell what stands in the way.
+    /// the game package carries in their place. A folder is meant as a plugin when it has a <c>plugin.json</c> or a
+    /// script in it or up to two levels below; any other folder is data of the game and is not looked at. Every
+    /// <c>.hpx</c> file and every folder meant as a plugin has to be one that this engine can use, and no two may be
+    /// the same file or plugin. The results tell what stands in the way.
     /// </summary>
     /// <param name="include">
     /// False for a path the author leaves out, asked with <c>plugins/name.hpx</c> and, for folders, <c>plugins/name/</c>.
@@ -47,6 +49,7 @@ public static class PluginPackageWriter
         var included = ImmutableArray.CreateBuilder<PluginPackage>();
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        var data = new List<string>();
         string root = Path.Combine(gameDirectory, "plugins");
         IEnumerable<string> paths = !Directory.Exists(root) ? [] : Directory.EnumerateDirectories(root)
             .Where(static f => !Path.GetFileName(f).StartsWith('.'))
@@ -64,9 +67,20 @@ public static class PluginPackageWriter
             {
                 folders.Add(name);
             }
+            else if (isFolder && !MeantAsPlugin(path))
+            {
+                data.Add(path);
+                continue;
+            }
 
             if (include is not null && !(include(target) && (!isFolder || include(shown + "/"))))
             {
+                // Left out by either of its names, also when it is not a usable plugin yet: none of it is packed.
+                if (isFolder && !hasManifest)
+                {
+                    folders.Add(name);
+                }
+
                 continue;
             }
 
@@ -81,7 +95,8 @@ public static class PluginPackageWriter
                 result = Refuse(result, PluginProblems.Error(
                     "HPX1109", path, "'{0}' and '{1}' would become the same file in the package.", files[target], shown));
             }
-            else if (result.Id is { } id && !ids.TryAdd(id, shown))
+
+            if (result.Id is { } id && !ids.TryAdd(id, shown))
             {
                 result = Refuse(result, PluginProblems.Error(
                     "HPX1110", path, "'{0}' and '{1}' are both the plugin '{2}'.", ids[id], shown, id));
@@ -98,6 +113,17 @@ public static class PluginPackageWriter
             }
         }
 
+        // A folder of data may have the very name of a file that the package gets for a plugin.
+        foreach (string path in data)
+        {
+            string shown = "plugins/" + Path.GetFileName(path);
+            if (files.TryGetValue(shown, out string? other) && (include is null || include(shown + "/")))
+            {
+                results.Add(new(path, null, null, [PluginProblems.Error(
+                    "HPX1109", path, "'{0}' and '{1}' would become the same file in the package.", other, shown)]));
+            }
+        }
+
         return new ShippedPlugins(entries.ToImmutable(), folders.ToImmutable(), results.ToImmutable())
         {
             Included = included.ToImmutable(),
@@ -107,11 +133,27 @@ public static class PluginPackageWriter
     private static PluginLoadResult Refuse(PluginLoadResult result, Diagnostic problem) =>
         result with { Package = null, Problems = result.Problems.Add(problem) };
 
+    private static bool MeantAsPlugin(string folder) => Below(folder, "*").Any(static f =>
+        Path.GetFileName(f).Equals(PluginManifest.FileName, StringComparison.OrdinalIgnoreCase)
+        || f.EndsWith(".erb", StringComparison.OrdinalIgnoreCase)
+        || f.EndsWith(".erh", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The files in a folder and up to two levels below, hidden ones included.</summary>
+    private static IEnumerable<string> Below(string folder, string pattern) => Directory.EnumerateFiles(
+        folder,
+        pattern,
+        new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            MaxRecursionDepth = 2,
+            AttributesToSkip = 0,
+            MatchCasing = MatchCasing.CaseInsensitive,
+        });
+
     /// <summary>Why a folder without a <c>plugin.json</c> directly inside is not a plugin.</summary>
     private static PluginLoadResult NotAPlugin(string folder, string shown)
     {
-        var inside = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2 };
-        string? deeper = Directory.EnumerateFiles(folder, PluginManifest.FileName, inside)
+        string? deeper = Below(folder, PluginManifest.FileName)
             .Order(StringComparer.Ordinal)
             .FirstOrDefault();
         string? other = Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal).FirstOrDefault();
@@ -127,6 +169,31 @@ public static class PluginPackageWriter
                     with { MessageKey = "diag.HPX1108.Name" }
                 : PluginProblems.Error("HPX1108", folder, "'{0}' is not a plugin: it has no plugin.json.", shown);
         return new(folder, null, null, [problem]);
+    }
+
+    /// <summary>
+    /// What an author has to exclude so that a result of <see cref="PackShipped"/> no longer stands in the way. Of a
+    /// folder and a file that clash it is the folder, as the name of the file leaves out both.
+    /// </summary>
+    public static string ExclusionOf(PluginLoadResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        string location = result.Location;
+        string name = Path.GetFileName(location);
+        if (result.Problems.Any(static p => p.Code == "HPX1109"))
+        {
+            if (Directory.Exists(location))
+            {
+                return $"plugins/{name}/";
+            }
+
+            if (Directory.Exists(Path.ChangeExtension(location, null)))
+            {
+                return $"plugins/{Path.GetFileNameWithoutExtension(name)}/";
+            }
+        }
+
+        return "plugins/" + name;
     }
 
     public static PluginLoadResult Pack(string sourcePath, string outputPath)
@@ -153,7 +220,10 @@ public static class PluginPackageWriter
 
 /// <summary>What <see cref="PluginPackageWriter.PackShipped"/> made of the plugin folders of a game project.</summary>
 /// <param name="Entries">The <c>.hpx</c> files to add to the game package.</param>
-/// <param name="Folders">Names of the folders with a <c>plugin.json</c> below <c>plugins/</c>, left out or not.</param>
+/// <param name="Folders">
+/// Names of the folders below <c>plugins/</c> whose files the package does not carry as they are: those with a
+/// <c>plugin.json</c>, left out or not, and those meant as a plugin that the author leaves out.
+/// </param>
 /// <param name="Results">One result for each folder and file that was looked at, with its problems.</param>
 public sealed record ShippedPlugins(
     ImmutableArray<(string VirtualPath, byte[] Data)> Entries,

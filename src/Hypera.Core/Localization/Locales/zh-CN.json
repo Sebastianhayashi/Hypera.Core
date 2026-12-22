@@ -673,6 +673,8 @@
   "diag.HPX1140": "文本格式的存档不会保存 '{0}'：三维数值以及二维、三维字符串只有二进制存档会保存。",
   "diag.HPX1201": "插件 '{0}' 需要插件接口 {1}，本引擎提供的是 {2}。",
   "diag.HPX1202": "无法读取插件设置：{0}",
+  "diag.HPX1001.Syntax": "plugin.json 不是有效的 JSON（第 {0} 行第 {1} 列）。",
+  "diag.HPX1001.Text": "plugin.json 无效：其中有不是有效 Unicode 的文字",
   "diag.HPX1001.TooLarge": "plugin.json 无效：文件过大",
   "diag.HPX1001.Encoding": "plugin.json 无效：不是 UTF-8",
   "diag.HPX1001.NotObject": "plugin.json 无效：不是 JSON 对象",

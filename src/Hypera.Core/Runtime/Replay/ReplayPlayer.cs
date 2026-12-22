@@ -30,6 +30,7 @@ public sealed class ReplayPlayer : IDisposable
     private int _eventCursor;
     private int _currentInputIndex;
     private bool _initialized;
+    private bool _otherPlugins;
     private bool _detached;
     private bool _disposed;
     private ReplayDivergence? _pendingBoundaryDivergence;
@@ -69,6 +70,12 @@ public sealed class ReplayPlayer : IDisposable
     public int CurrentInputIndex => _currentInputIndex;
     public int TotalInputCount => _totalInputCount;
     public bool IsInitialized => _initialized;
+
+    /// <summary>
+    /// False once it is known that other plugins than the recorded ones play the tape: they leave another state
+    /// behind, so no digest is compared then.
+    /// </summary>
+    public bool ComparesDigests => !_otherPlugins;
     public bool IsDetached => _detached;
     public bool IsAtEnd => _currentInputIndex >= _totalInputCount && _eventCursor >= _tape.Events.Count;
     public ReplayDivergence? LastDivergence { get; private set; }
@@ -99,6 +106,17 @@ public sealed class ReplayPlayer : IDisposable
             throw new InvalidOperationException(EngineText.Of("diag.runtime.replay_init_detached"));
         }
 
+        ReplayDivergence? refused = SelectEngine(cleanEngineFactory);
+        return refused is null
+            ? Start()
+            : new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, refused);
+    }
+
+    /// <summary>
+    /// Settles which engine plays the tape and whether it may, without running or restoring anything.
+    /// </summary>
+    private ReplayDivergence? SelectEngine(Func<long, INondeterministicBoundary, EmueraEngine>? cleanEngineFactory)
+    {
         // The engine given is checked before the factory is asked, so that a refused replay leaves the host as it was.
         ReplayDivergence? refused = CheckEngine();
         if (refused is null && _tape.InitialSnapshotBytes.Length == 0 && cleanEngineFactory is not null)
@@ -114,9 +132,14 @@ public sealed class ReplayPlayer : IDisposable
         if (refused is not null)
         {
             LastDivergence = refused;
-            return new ReplayStepResult(false, false, 0, _totalInputCount, 0, _engine.Status, refused);
         }
 
+        return refused;
+    }
+
+    /// <summary>Puts the engine that <see cref="SelectEngine"/> settled on at the start of the tape.</summary>
+    private ReplayStepResult Start()
+    {
         _eventCursor = 0;
         _currentInputIndex = 0;
         _pendingBoundaryDivergence = null;
@@ -197,9 +220,11 @@ public sealed class ReplayPlayer : IDisposable
                 Actual: actualFingerprint);
         }
 
-        if (!_options.AllowPluginMismatch &&
-            _tape.Header.Plugins is { } recorded &&
-            PluginStamp.DescribeDifference(recorded, PluginStamp.Of(_engine.Module)) is { } difference)
+        string? difference = _tape.Header.Plugins is { } recorded
+            ? PluginStamp.DescribeDifference(recorded, PluginStamp.Of(_engine.Module))
+            : null;
+        _otherPlugins = difference is not null && _options.AllowPluginMismatch;
+        if (difference is not null && !_options.AllowPluginMismatch)
         {
             return new ReplayDivergence(
                 ReplayDivergenceKind.PluginMismatch,
@@ -364,7 +389,7 @@ public sealed class ReplayPlayer : IDisposable
         bool finalDigestMatched = string.IsNullOrWhiteSpace(_tape.Header.FinalStateDigest) ||
             string.Equals(actualFinalDigest, _tape.Header.FinalStateDigest, StringComparison.OrdinalIgnoreCase);
 
-        if (_options.VerifyFinalStateDigest && !finalDigestMatched && !faultReproduced)
+        if (_options.VerifyFinalStateDigest && ComparesDigests && !finalDigestMatched && !faultReproduced)
         {
             var div = new ReplayDivergence(
                 ReplayDivergenceKind.FinalDigestMismatch,
@@ -405,19 +430,15 @@ public sealed class ReplayPlayer : IDisposable
         // are replayed instead, from the start when moving backwards.
         bool needRewind = clampedTarget < _currentInputIndex;
         // Keyframes skip the start of the tape, so the plugins and the fingerprint are checked before any of them.
-        if (!_initialized)
+        // The start itself runs only when no keyframe can be used.
+        if (!_initialized && SelectEngine(cleanEngineFactory) is { } refused)
         {
-            ReplayStepResult first = Initialize(cleanEngineFactory);
-            if (first.Divergence?.Kind is ReplayDivergenceKind.FingerprintMismatch or ReplayDivergenceKind.PluginMismatch)
-            {
-                return new ReplaySeekResult(false, clampedTarget, _currentInputIndex, false, null, _engine.Status, first.Divergence);
-            }
-
-            needRewind = !first.Succeeded;
+            return new ReplaySeekResult(false, clampedTarget, _currentInputIndex, false, null, _engine.Status, refused);
         }
+
         int keyframeLimit = clampedTarget;
         while (_canSeekWithKeyframes && FindNearestKeyframeAtOrBefore(keyframeLimit) is { } keyframe &&
-               (needRewind || keyframe.InputIndex > _currentInputIndex))
+               (needRewind || !_initialized || keyframe.InputIndex > _currentInputIndex))
         {
             AttachBoundaryToEngine(_engine);
             SaveStateRestoreResult restore = _engine.ImportSaveState(
@@ -444,9 +465,9 @@ public sealed class ReplayPlayer : IDisposable
             break;
         }
 
-        if (needRewind)
+        if (needRewind || !_initialized)
         {
-            ReplayStepResult reset = Initialize(cleanEngineFactory);
+            ReplayStepResult reset = _initialized ? Initialize(cleanEngineFactory) : Start();
             if (!reset.Succeeded)
             {
                 return new ReplaySeekResult(false, clampedTarget, _currentInputIndex, false, null, _engine.Status, reset.Divergence);
@@ -618,7 +639,7 @@ public sealed class ReplayPlayer : IDisposable
         while (_eventCursor < _tape.Events.Count && _tape.Events[_eventCursor].Kind == ReplayEventKind.StateCheckpointDigest)
         {
             ReplayEvent ev = _tape.Events[_eventCursor++];
-            if (!_options.VerifyStateDigests)
+            if (!_options.VerifyStateDigests || !ComparesDigests)
             {
                 continue;
             }
