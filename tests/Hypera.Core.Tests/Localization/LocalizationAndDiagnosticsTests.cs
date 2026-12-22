@@ -85,13 +85,7 @@ public sealed class LocalizationAndDiagnosticsTests
                 keys.Add(prop.Name);
             }
 
-            Assert.Equal(679, keys.Count);
->>>>>>> claude/v6-wave2
-=======
             Assert.Equal(688, keys.Count);
-=======
-            Assert.Equal(679, keys.Count);
->>>>>>> claude/v6-wave2
             if (referenceKeys is null)
             {
                 referenceKeys = keys;
