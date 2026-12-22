@@ -649,6 +649,8 @@
   "diag.HPX1134": "'@{0}' はイベント関数またはシステム関数です。プラグイン内では呼び出されません。",
   "diag.HPX1201": "プラグイン '{0}' にはプラグインインターフェース {1} が必要です。このエンジンは {2} です。",
   "diag.HPX1202": "プラグイン設定を読み込めません: {0}",
+  "diag.HPX1001.Syntax": "plugin.json は正しい JSON ではありません（{0} 行 {1} 列）。",
+  "diag.HPX1001.Text": "plugin.json が正しくありません: 不正な Unicode の文字列があります",
   "diag.HPX1001.TooLarge": "plugin.json が正しくありません: 大きすぎます",
   "diag.HPX1001.Encoding": "plugin.json が正しくありません: UTF-8 ではありません",
   "diag.HPX1001.NotObject": "plugin.json が正しくありません: JSON オブジェクトではありません",

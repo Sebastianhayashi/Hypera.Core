@@ -171,6 +171,31 @@ public static class PluginPackageWriter
         return new(folder, null, null, [problem]);
     }
 
+    /// <summary>
+    /// What an author has to exclude so that a result of <see cref="PackShipped"/> no longer stands in the way. Of a
+    /// folder and a file that clash it is the folder, as the name of the file leaves out both.
+    /// </summary>
+    public static string ExclusionOf(PluginLoadResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        string location = result.Location;
+        string name = Path.GetFileName(location);
+        if (result.Problems.Any(static p => p.Code == "HPX1109"))
+        {
+            if (Directory.Exists(location))
+            {
+                return $"plugins/{name}/";
+            }
+
+            if (Directory.Exists(Path.ChangeExtension(location, null)))
+            {
+                return $"plugins/{Path.GetFileNameWithoutExtension(name)}/";
+            }
+        }
+
+        return "plugins/" + name;
+    }
+
     public static PluginLoadResult Pack(string sourcePath, string outputPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);

@@ -649,6 +649,8 @@
   "diag.HPX1134": "'@{0}' is an event or system function; in a plugin it is never called.",
   "diag.HPX1201": "Plugin '{0}' needs plugin interface {1}; this engine offers {2}.",
   "diag.HPX1202": "The plugin settings cannot be read: {0}",
+  "diag.HPX1001.Syntax": "plugin.json is not valid JSON (line {0}, column {1}).",
+  "diag.HPX1001.Text": "plugin.json is not valid: a text in it is not valid Unicode",
   "diag.HPX1001.TooLarge": "plugin.json is not valid: too large",
   "diag.HPX1001.Encoding": "plugin.json is not valid: not UTF-8",
   "diag.HPX1001.NotObject": "plugin.json is not valid: not a JSON object",

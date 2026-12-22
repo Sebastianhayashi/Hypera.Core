@@ -310,7 +310,7 @@ public static partial class SaveStateCodec
         SaveStateRestoreFailureReason.UnsupportedFormatVersion,
         HyperaLocalizer.Default.Format(
             "diag.savestate_newer_version",
-            cultureCode: null,
+            cultureCode: EngineText.Language,
             "This save state was made by a newer Hypera and cannot be loaded."));
 
     private static byte[] SerializeMetadataJson(SaveStateMetadata meta)
