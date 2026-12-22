@@ -1288,7 +1288,8 @@ internal static partial class VmDispatcher
 
                     case OpCode.CallExtension:
                         frame.ProgramCounter = pc;
-                        throw engine.UnboundExtension(insn.Immediate);
+                        engine.InvokeExtension(frame, insn);
+                        goto ReloadFrame;
 
                     case OpCode.ReturnVoid:
                         frame.ProgramCounter = pc;

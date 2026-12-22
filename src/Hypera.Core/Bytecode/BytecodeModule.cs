@@ -154,6 +154,9 @@ public sealed record VariableSlotDescriptor(
     ImmutableArray<long> DefaultIntValues = default,
     ImmutableArray<string> DefaultStrValues = default)
 {
+    /// <summary>Set by the linker for a plugin's variable; <see langword="null"/> for the game's and the engine's.</summary>
+    internal Plugins.PluginUnit? Owner { get; init; }
+
     /// <summary>
     /// Whether the game declared this variable itself, as opposed to it being one of the engine's built-ins.
     /// Decided by scope and never by name, so that a built-in added later does not take over an old game's

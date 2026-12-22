@@ -18,7 +18,7 @@ internal sealed class PluginUnit
     /// <summary>The id of the plugin's first function.</summary>
     public required int FunctionBase { get; init; }
 
-    public required CodeSegment Code { get; init; }
+    public CodeSegment Code { get; set; } = null!;
 
     /// <summary>For every entry of the plugin's own import table the id of the function that serves it, or -1.</summary>
     public required int[] Bindings { get; init; }

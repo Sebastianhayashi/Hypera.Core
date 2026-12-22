@@ -32,6 +32,8 @@ public sealed partial class RuntimeDynamicCompiler
 
     private static SymbolTable RebuildSymbolTableFromModule(BytecodeModule module, CompilerExternalContext? externalContext = null)
     {
+        // The game's names only; a plugin's own are looked up in a table of its own on top of this one.
+        module = module.GameModule;
         CompilerExternalContext external = externalContext is not null
             ? externalContext with { ReplaceConfig = module.ReplaceConfig }
             : new CompilerExternalContext { ReplaceConfig = module.ReplaceConfig };
