@@ -603,6 +603,15 @@ public sealed partial class EmueraEngine : IDisposable
             [.. _displayOperations],
             PendingInputRequest);
 
+    /// <summary>
+    /// Where <paramref name="frame"/> is in the script, in the game or in the plugin that the frame belongs to.
+    /// </summary>
+    public bool TryGetSourceLocation(CallFrame frame, out SourceLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        return CodeOf(frame).SourceMap.TryLookup(Math.Max(0, frame.ProgramCounter - 1), out location);
+    }
+
     public IReadOnlyList<SourceLocation> GetSourceStackTrace()
     {
         var locations = new List<SourceLocation>(_callStack.Count);
