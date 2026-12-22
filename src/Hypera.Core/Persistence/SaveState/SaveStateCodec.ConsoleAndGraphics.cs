@@ -53,6 +53,16 @@ public static partial class SaveStateCodec
         }
 
         WriteString(w, c.PendingHtml);
+        w.Write(c.PendingEffects?.Length ?? 0);
+        foreach (HtmlEffectSpan span in c.PendingEffects ?? [])
+        {
+            w.Write(span.Start);
+            w.Write(span.End);
+            w.Write(span.OutlineRgba);
+            w.Write(span.OutlineWidth);
+            w.Write(span.BackgroundRgba);
+        }
+
         w.Write(c.PendingStyledRuns.Length);
         for (int i = 0; i < c.PendingStyledRuns.Length; i++)
         {
@@ -163,6 +173,12 @@ public static partial class SaveStateCodec
         }
 
         string pendingHtml = ReadString(r, opts);
+        var pendingEffects = new HtmlEffectSpan[ReadBoundedCount(r, opts.MaxCollectionCount, "PendingEffects count")];
+        for (int i = 0; i < pendingEffects.Length; i++)
+        {
+            pendingEffects[i] = new HtmlEffectSpan(r.ReadInt32(), r.ReadInt32(), r.ReadUInt32(), r.ReadInt32(), r.ReadUInt32());
+        }
+
         int runCount = ReadBoundedCount(r, opts.MaxCollectionCount, "PendingStyledRuns count");
         var runs = new VirtualConsoleBuffer.PendingStyledRun[runCount];
         for (int i = 0; i < runCount; i++)
@@ -253,6 +269,7 @@ public static partial class SaveStateCodec
             Overlay: overlayState,
             TextOutlineRgba: outlineRgba,
             TextOutlineWidth: outlineWidth,
+            PendingEffects: pendingEffects,
             TextBackgroundRgba: textBackgroundRgba);
     }
 
