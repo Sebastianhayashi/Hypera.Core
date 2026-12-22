@@ -95,7 +95,8 @@ public static class PluginPackageWriter
                 result = Refuse(result, PluginProblems.Error(
                     "HPX1109", path, "'{0}' and '{1}' would become the same file in the package.", files[target], shown));
             }
-            else if (result.Id is { } id && !ids.TryAdd(id, shown))
+
+            if (result.Id is { } id && !ids.TryAdd(id, shown))
             {
                 result = Refuse(result, PluginProblems.Error(
                     "HPX1110", path, "'{0}' and '{1}' are both the plugin '{2}'.", ids[id], shown, id));
