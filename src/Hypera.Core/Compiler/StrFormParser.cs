@@ -69,6 +69,46 @@ public sealed class StrFormParser
             return new StrFormExpr([], wholeSpan);
         }
 
+        if (!Nesting.IsOutermost)
+        {
+            Nesting.Enter(Nesting.Call);
+            StrFormExpr nested = CompileNestedParts(parts, wholeSpan, activeFunction, filePath, diagnostics, onUserFunctionReferenced, onMissingFunction);
+            Nesting.Exit(Nesting.Call);
+            return nested;
+        }
+
+        try
+        {
+            Nesting.Enter(Nesting.Operator);
+            StrFormExpr form = CompileNestedParts(parts, wholeSpan, activeFunction, filePath, diagnostics, onUserFunctionReferenced, onMissingFunction);
+            if (form.Height <= CompileLimits.MaxTreeHeight)
+            {
+                return form;
+            }
+
+            diagnostics.ReportError("ERA1126", "This expression is too complex; split it over several lines.", wholeSpan, filePath);
+        }
+        catch (LineLimitException limit)
+        {
+            ErbLexer.ReportLineLimit(limit, wholeSpan, filePath, diagnostics);
+        }
+        finally
+        {
+            Nesting.Reset();
+        }
+
+        return new StrFormExpr([], wholeSpan);
+    }
+
+    private StrFormExpr CompileNestedParts(
+        ImmutableArray<RawFormPart> parts,
+        SourceSpan wholeSpan,
+        UserFunctionSymbol? activeFunction,
+        string? filePath,
+        DiagnosticBag diagnostics,
+        Action<UserFunctionSymbol>? onUserFunctionReferenced,
+        Action<string, string, SourceSpan, ImmutableArray<string>>? onMissingFunction)
+    {
         var segments = new List<CompiledFormSegment>(parts.Length);
         var pendingLiteral = new StringBuilder();
         SourceSpan pendingSpan = wholeSpan;
