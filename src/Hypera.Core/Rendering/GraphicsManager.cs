@@ -111,10 +111,13 @@ public sealed partial class GraphicsManager : IDisposable
         return false;
     }
 
+    /// <summary>An id under which no surface can be created.</summary>
+    internal int? RefusedId { get; set; }
+
     public bool Create(int id, int width, int height)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (width <= 0 || height <= 0)
+        if (width <= 0 || height <= 0 || id == RefusedId)
         {
             return false;
         }
@@ -146,6 +149,11 @@ public sealed partial class GraphicsManager : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(imageStream);
+
+        if (id == RefusedId)
+        {
+            return false;
+        }
 
         IReadOnlyList<DecodedImageFrame> frames = ImageCodecDecoder.DecodeFrames(imageStream);
         if (frames.Count == 0)

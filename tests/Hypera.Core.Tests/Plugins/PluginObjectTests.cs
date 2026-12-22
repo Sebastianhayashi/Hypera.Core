@@ -540,6 +540,15 @@ public sealed class PluginObjectTests : IDisposable
     }
 
     [Fact]
+    public void TheGame_CannotCreateTheCanvasThatStandsForNone()
+    {
+        PluginPackage alice = _kit.Plugin(Alice, "@H\nPRINTFORML {GCREATED(5)} {GWIDTH(5)}\n", ["GO()=H"]);
+        using HyperaGameHost host = Game("@MAIN\nPRINTFORML {GCREATE(2147483647, 2, 2)}\nGO\n", "#HPR_INSTR GO()\n", [alice]);
+
+        Assert.Equal("0\n0 0\n", Run(host));
+    }
+
+    [Fact]
     public void AStateWithoutPluginObjects_HasNoOwnerSection()
     {
         PluginPackage alice = _kit.Plugin(Alice, "@H\nPRINTL a\n", ["GO()=H"]);

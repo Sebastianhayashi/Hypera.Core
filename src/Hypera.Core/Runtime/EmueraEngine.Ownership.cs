@@ -195,6 +195,8 @@ public sealed partial class EmueraEngine
             return n;
         }
 
+        // Every "no such canvas" means this id, so no script may create a surface there.
+        Graphics.RefusedId = NoCanvas;
         return RunningPlugin is { } plugin ? PluginCanvasId(plugin.Index, n) : GameCanvasId(n);
     }
 
