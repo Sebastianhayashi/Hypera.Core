@@ -36,6 +36,13 @@ internal static partial class VmBuiltinExecutor
 
     private static long EvalClearMemory()
     {
+        // The browser has no process to ask.
+        if (OperatingSystem.IsBrowser())
+        {
+            long held = GC.GetTotalMemory(forceFullCollection: false);
+            return Math.Max(0L, held - GC.GetTotalMemory(forceFullCollection: true));
+        }
+
         long before;
         long after;
         using (Process p1 = Process.GetCurrentProcess())
