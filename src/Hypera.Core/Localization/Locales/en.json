@@ -418,13 +418,13 @@
   "diag.HPX2007": "'{1}' also offers '{0}', but '{2}' got it together with another of its instructions. To use '{1}', switch '{2}' off.",
   "diag.HPX2008": "'{1}' offers '{0}', but it cannot be used with this game.",
   "diag.HPX2009": "'{1}' cannot run '{0}' for itself.",
-  "plugin.report.instructions": "Instructions",
-  "plugin.report.plugins": "Plugins",
-  "plugin.report.notes": "Notes",
-  "plugin.report.none": "(none)",
-  "plugin.report.nobody": "(nobody)",
-  "plugin.report.usedBy": "{0} (for {1})",
-  "plugin.report.linked": "used",
-  "plugin.report.notNeeded": "not needed",
-  "plugin.report.leftOut": "cannot be used"
+  "diag.report.instructions": "Instructions",
+  "diag.report.plugins": "Plugins",
+  "diag.report.notes": "Notes",
+  "diag.report.none": "(none)",
+  "diag.report.nobody": "(nobody)",
+  "diag.report.usedBy": "{0} (for {1})",
+  "diag.report.linked": "used",
+  "diag.report.notNeeded": "not needed",
+  "diag.report.leftOut": "cannot be used"
 }

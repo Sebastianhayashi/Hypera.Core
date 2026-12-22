@@ -37,11 +37,14 @@ public static class PluginBinder
         public List<Misfit> Misfits { get; } = [];
     }
 
-    private sealed record Blocked(string Needed, string Member, int Owner);
+    // Claims counts the groups that were taken before, so that a later event is not given as the reason for an
+    // earlier decision.
+    private sealed record Blocked(string Needed, string Member, int Owner, int Claims);
 
-    private sealed record Misfit(string Needed, int Plugin, int Unit, ExtensionImport Import, PluginInstruction Member);
+    private sealed record Misfit(
+        string Needed, int Plugin, int Unit, ExtensionImport Import, PluginInstruction Member, int Claims);
 
-    private readonly record struct Offer(Group Group, PluginInstruction Instruction);
+    private readonly record struct Offer(Group Group, PluginInstruction Instruction, int Claim = 0);
 
     private sealed class Binding
     {
@@ -54,6 +57,7 @@ public static class PluginBinder
 
         private readonly Dictionary<string, Offer> _owners = new(StringComparer.OrdinalIgnoreCase);
         private readonly bool[] _joined;
+        private int _claims;
 
         // Units in the order in which they joined, waiting for their used and for their declared instructions.
         private readonly Queue<int> _used = new([Game]);
@@ -181,7 +185,7 @@ public static class PluginBinder
                 if (named.TryGetValue(member.Signature.Name, out List<ExtensionImport>? imports)
                     && imports.Find(i => !i.Signature.CanBeServedBy(member.Signature)) is { } import)
                 {
-                    misfit = new(wanted, group.Plugin, unit, import, member);
+                    misfit = new(wanted, group.Plugin, unit, import, member, _claims);
                     break;
                 }
             }
@@ -193,7 +197,7 @@ public static class PluginBinder
 
             if (blocker is not null)
             {
-                group.Blocked ??= new(wanted, blocker, blockerOwner);
+                group.Blocked ??= new(wanted, blocker, blockerOwner, _claims);
             }
 
             if (misfit is not null || blocker is not null)
@@ -204,8 +208,10 @@ public static class PluginBinder
             group.Claimed = true;
             foreach (PluginInstruction member in group.Members)
             {
-                _owners.TryAdd(member.Signature.Name, new(group, member));
+                _owners.TryAdd(member.Signature.Name, new(group, member, _claims));
             }
+
+            _claims++;
 
             if (!_joined[group.Plugin])
             {
@@ -273,7 +279,7 @@ public static class PluginBinder
 
                     if (offer.Group.Plugin != unit)
                     {
-                        notes.Add(PassedOver(severity, unit, import, offer, owned ? owner.Group.Plugin : null));
+                        notes.Add(PassedOver(severity, unit, import, offer, owned ? owner : null));
                     }
                 }
 
@@ -295,7 +301,7 @@ public static class PluginBinder
         }
 
         /// <summary>Why the plugin of <paramref name="offer"/> did not get the instruction that a unit imports.</summary>
-        private Diagnostic PassedOver(DiagnosticSeverity severity, int unit, ExtensionImport import, Offer offer, int? owner)
+        private Diagnostic PassedOver(DiagnosticSeverity severity, int unit, ExtensionImport import, Offer offer, Offer? owner)
         {
             Group group = offer.Group;
             string name = import.Signature.Name;
@@ -311,20 +317,23 @@ public static class PluginBinder
                     severity, name, plugin, unit == Game ? null : _plugins[unit].Id, Written(import), Written(offer.Instruction));
             }
 
-            Misfit? own = group.Misfits.Find(m => m.Unit == unit);
-            if (own is not null)
+            // Only what stood in the way while the name was still free explains who got it.
+            int decided = owner?.Claim ?? int.MaxValue;
+            Misfit? misfit = group.Misfits.Find(m => m.Unit == unit && m.Claims <= decided);
+            if (misfit is not null)
             {
-                return MemberDoesNotFit(severity, name, own);
+                return MemberDoesNotFit(severity, name, misfit);
             }
 
-            if (group.Blocked is { } blocked && !Same(blocked.Member, name))
+            if (group.Blocked is { } blocked && blocked.Claims <= decided && !Same(blocked.Member, name))
             {
                 return BlockedBy(severity, name, group, blocked);
             }
 
-            return group.Misfits.Count > 0
-                ? MemberDoesNotFit(severity, name, group.Misfits[0])
-                : BindingProblems.DecidedEarlier(severity, name, plugin, _plugins[owner!.Value].Id);
+            misfit = group.Misfits.Find(m => m.Claims <= decided);
+            return misfit is not null
+                ? MemberDoesNotFit(severity, name, misfit)
+                : BindingProblems.DecidedEarlier(severity, name, plugin, _plugins[owner!.Value.Group.Plugin].Id);
         }
 
         private Diagnostic MemberDoesNotFit(DiagnosticSeverity severity, string name, Misfit misfit) =>

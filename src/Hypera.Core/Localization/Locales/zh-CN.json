@@ -418,13 +418,13 @@
   "diag.HPX2007": "'{1}' 也提供 '{0}'，但它已经和 '{2}' 的其他指令一起归 '{2}' 了。要使用 '{1}'，请停用 '{2}'。",
   "diag.HPX2008": "'{1}' 提供 '{0}'，但它不能和这个游戏一起使用。",
   "diag.HPX2009": "'{1}' 不能为自己执行 '{0}'。",
-  "plugin.report.instructions": "指令",
-  "plugin.report.plugins": "插件",
-  "plugin.report.notes": "说明",
-  "plugin.report.none": "（无）",
-  "plugin.report.nobody": "（无人承接）",
-  "plugin.report.usedBy": "{0}（供 {1}）",
-  "plugin.report.linked": "已使用",
-  "plugin.report.notNeeded": "用不到",
-  "plugin.report.leftOut": "无法使用"
+  "diag.report.instructions": "指令",
+  "diag.report.plugins": "插件",
+  "diag.report.notes": "说明",
+  "diag.report.none": "（无）",
+  "diag.report.nobody": "（无人承接）",
+  "diag.report.usedBy": "{0}（供 {1}）",
+  "diag.report.linked": "已使用",
+  "diag.report.notNeeded": "用不到",
+  "diag.report.leftOut": "无法使用"
 }

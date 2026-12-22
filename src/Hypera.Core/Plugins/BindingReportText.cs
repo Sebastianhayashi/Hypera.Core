@@ -12,13 +12,13 @@ public static class BindingReportText
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(localizer);
-        string T(string key) => localizer.Get("plugin.report." + key, cultureCode);
+        string T(string key) => localizer.Get("diag.report." + key, cultureCode);
 
         var text = new StringBuilder();
         Table(text, T("instructions"), T("none"), [.. report.Instructions.Select(i => (
             i.ImporterId is null
                 ? i.Import.Signature.Name
-                : localizer.Format("plugin.report.usedBy", cultureCode, i.Import.Signature.Name, i.ImporterId),
+                : HyperaLocalizer.FormatTemplateSafe(T("usedBy"), [i.Import.Signature.Name, i.ImporterId]),
             i.ProviderId ?? T("nobody")))]);
         text.Append('\n');
         Table(text, T("plugins"), T("none"), [.. report.Plugins.Select(p => (

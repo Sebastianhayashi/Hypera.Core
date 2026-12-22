@@ -418,13 +418,13 @@
   "diag.HPX2007": "'{1}' も '{0}' を提供していますが、'{2}' が別の命令とまとめて担当することになりました。'{1}' を使うには '{2}' を無効にしてください。",
   "diag.HPX2008": "'{1}' は '{0}' を提供していますが、このゲームでは使えません。",
   "diag.HPX2009": "'{1}' は自分で使う '{0}' を自分では実行できません。",
-  "plugin.report.instructions": "命令",
-  "plugin.report.plugins": "プラグイン",
-  "plugin.report.notes": "メモ",
-  "plugin.report.none": "（なし）",
-  "plugin.report.nobody": "（担当なし）",
-  "plugin.report.usedBy": "{0}（{1} 用）",
-  "plugin.report.linked": "使用中",
-  "plugin.report.notNeeded": "不要",
-  "plugin.report.leftOut": "使用不可"
+  "diag.report.instructions": "命令",
+  "diag.report.plugins": "プラグイン",
+  "diag.report.notes": "メモ",
+  "diag.report.none": "（なし）",
+  "diag.report.nobody": "（担当なし）",
+  "diag.report.usedBy": "{0}（{1} 用）",
+  "diag.report.linked": "使用中",
+  "diag.report.notNeeded": "不要",
+  "diag.report.leftOut": "使用不可"
 }
