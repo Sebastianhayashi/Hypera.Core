@@ -407,7 +407,7 @@ public sealed partial class GraphicsManager : IDisposable
         }
 
         RecordBeforeInPlaceMutation(id, s);
-        s.DrawText(text, x, y, _fontRegistry, samplingMode);
+        s.DrawText(text, x, y, _fontRegistry, samplingMode, _glyphMeasurer);
         return true;
     }
 

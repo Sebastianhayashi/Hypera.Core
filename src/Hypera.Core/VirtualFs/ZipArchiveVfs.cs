@@ -152,7 +152,7 @@ public sealed class ZipArchiveVfs : IVirtualFileSystem
 
             bool isDirectoryEntry = entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
             string normalized = VfsPathNormalizer.Normalize(entry.FullName);
-            if (normalized.Length == 0)
+            if (normalized.Length == 0 || PhysicalDirectoryVfs.IsHostDataPath(normalized))
             {
                 continue;
             }

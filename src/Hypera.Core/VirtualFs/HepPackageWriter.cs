@@ -539,7 +539,7 @@ public static partial class HepPackageWriter
                 continue;
             }
 
-            if (!includeDotDirectories && HasDotDirectorySegment(normalized))
+            if ((!includeDotDirectories && HasDotDirectorySegment(normalized)) || PhysicalDirectoryVfs.IsHostDataPath(normalized))
             {
                 continue;
             }
@@ -570,7 +570,7 @@ public static partial class HepPackageWriter
                     continue;
                 }
 
-                if (!includeDotDirectories && IsDotDirectoryPath(normDir))
+                if ((!includeDotDirectories && IsDotDirectoryPath(normDir)) || PhysicalDirectoryVfs.IsHostDataPath(normDir))
                 {
                     continue;
                 }
