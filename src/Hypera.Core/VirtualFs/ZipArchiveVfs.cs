@@ -85,7 +85,15 @@ public sealed class ZipArchiveVfs : IVirtualFileSystem
             using Stream entryStream = entry.Open();
             using var ms = new MemoryStream(entry.Length > 0 && entry.Length <= int.MaxValue ? (int)entry.Length : 0);
             entryStream.CopyTo(ms);
-            return ms.ToArray();
+            byte[] data = ms.ToArray();
+
+            // ZipArchive hands out damaged bytes without a word.
+            if (Crc32Helper.Finalize(Crc32Helper.Update(Crc32Helper.Initial, data)) != entry.Crc32)
+            {
+                throw new InvalidDataException(EngineText.Of("diag.runtime.zip_entry_damaged", normalized));
+            }
+
+            return data;
         }
     }
 
