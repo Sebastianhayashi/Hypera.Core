@@ -106,6 +106,7 @@ public sealed partial class EmueraEngine : IDisposable
         if (concreteVars is not null)
         {
             concreteVars.BindBoundary(_boundary);
+            concreteVars.EnvironmentProvider = () => HostEnvironment;
             concreteVars.CurrentFileProvider = ResolveCurrentSourceFile;
             concreteVars.CurrentLineProvider = ResolveCurrentSourceLine;
             concreteVars.CurrentFunctionProvider = () => _callStack.Count > 0 ? _callStack[^1].FunctionName : string.Empty;

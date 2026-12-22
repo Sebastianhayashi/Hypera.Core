@@ -51,7 +51,7 @@ public sealed partial class ErbProjectCompiler
                 return;
             }
 
-            if (!isTry)
+            if (!isTry || _symbols.External.IsPluginUnit)
             {
                 ReportMissingFunctionWarning(
                     "ERA1616",
@@ -62,15 +62,28 @@ public sealed partial class ErbProjectCompiler
                 ImmutableArray<ExprNode?> lateArgs = ParseCallRawArgsList(line, rawArgs, argCol + argsOffset, targetFn: null, lineSpan);
                 var mark = _emitter.MarkTempRegs();
                 ushort dstInt = _emitter.AllocateIntReg();
+
+                // A missing TRYCALLF target must leave RESULT:0 alone, so it jumps over the store.
+                int skip = isTry ? _module.Emit(Instruction.Simple(OpCode.CatchEnter, immediate: 0)) : -1;
                 _emitter.EmitDynamicUserCall(
                     new StrLiteralExpr(rawName, lineSpan),
                     lateArgs,
                     dstReturnReg: dstInt,
                     expectsStr: false,
                     isMethodCall: true,
-                    isTry: false,
+                    isTry: isTry,
                     isJump: false);
+                if (isTry)
+                {
+                    _module.Emit(Instruction.Simple(OpCode.CatchLeave));
+                }
+
                 StoreIntoResult0(dstInt);
+                if (isTry)
+                {
+                    _module.PatchImmediate(skip, _module.CurrentPc);
+                }
+
                 _emitter.ReleaseTempRegs(mark);
             }
         }
@@ -81,6 +94,12 @@ public sealed partial class ErbProjectCompiler
             SourceSpan span,
             ImmutableArray<string> arguments)
         {
+            // A plugin unit expects to call functions that only the game has.
+            if (_symbols.External.IsPluginUnit)
+            {
+                return;
+            }
+
             switch (_options.FunctionNotFoundWarning)
             {
                 case DisplayWarningFlag.IGNORE:

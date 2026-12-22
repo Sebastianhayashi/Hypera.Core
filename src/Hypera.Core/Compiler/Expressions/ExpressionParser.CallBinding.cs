@@ -17,6 +17,11 @@ public sealed partial class ExpressionParser
     {
         bool ignoreFuncCase = _symbols.Options.IgnoreCase && !_symbols.Options.CompatiFunctionNoIgnoreCase;
 
+        if (_symbols.TryGetExtension(name, out ExtensionDeclaration extension))
+        {
+            return BindExtensionFunctionCall(extension, rawArgs, callSpan, ref ctx);
+        }
+
         UserFunctionSymbol? userFn = _symbols.TryResolveCallableFunction(name, allowEventIfCompati: false);
         BuiltinMethodCatalog.TryGet(name, ignoreFuncCase, _symbols.Options.SkiaRealNumericProfile, out BuiltinMethodSpec? builtinSpec);
 
@@ -64,7 +69,7 @@ public sealed partial class ExpressionParser
                 callSpan,
                 [name]);
         }
-        else if (_symbols.Options.FunctionNotFoundWarning != DisplayWarningFlag.IGNORE)
+        else if (_symbols.Options.FunctionNotFoundWarning != DisplayWarningFlag.IGNORE && !_symbols.External.IsPluginUnit)
         {
             ctx.Diagnostics.ReportWarning(
                 "ERA1436",

@@ -113,6 +113,17 @@ public sealed partial class ErhCompiler
                         : VariableValueKind.Int;
                 ParseSharpFunctionRef(line, pos, retKind, diagnostics);
             }
+            else if (directive.Equals("HPR_INSTR", cmp)
+                || directive.Equals("HPR_FUNC", cmp)
+                || directive.Equals("HPR_FUNCS", cmp))
+            {
+                ExtensionValueKind returnKind = directive.Equals("HPR_FUNC", cmp)
+                    ? ExtensionValueKind.Int
+                    : directive.Equals("HPR_FUNCS", cmp)
+                        ? ExtensionValueKind.Str
+                        : ExtensionValueKind.None;
+                ParseExtensionDeclaration(line, pos, directive, returnKind, diagnostics);
+            }
             else
             {
                 diagnostics.ReportError(
@@ -242,6 +253,11 @@ public sealed partial class ErhCompiler
 
         ResolvedVariable? resolved = TryParseDimTokens(tokens, valueKind, isPrivate: true, ownerFunction, line, diagnostics);
         if (resolved is null)
+        {
+            return null;
+        }
+
+        if (_symbols.ReportLocalVariableNameClash(resolved.Name, line.CreateSpan(0, line.Text.Length), line.FilePath, diagnostics))
         {
             return null;
         }

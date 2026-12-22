@@ -104,6 +104,9 @@ public sealed class HyperaGameLoadOptions
     /// </summary>
     public ISharpPluginHost? SharpPluginHost { get; init; }
 
+    /// <summary>What scripts read through <c>HPR_ENV_HOST</c> and <c>HPR_ENV_PLUGINS</c>.</summary>
+    public HyperaEnvironment? HostEnvironment { get; init; }
+
     /// <summary>
     /// Optional database backend factory for <c>SQL_*</c> builtins (for example <c>SqliteDatabaseBackendFactory</c>
     /// from <c>Hypera.Database.Sqlite</c>, or a custom <see cref="IDatabaseBackendFactory"/> implementation).
@@ -643,6 +646,7 @@ public sealed class HyperaGameHost : IDisposable
 
         // 5. Populate CSV tables, VariableSize overrides, STR.CSV, _Replace.csv, Chara*.csv, ERD, VarExt, and #DIM initializers
         Report(progress, 96, "Applying game data tables...");
+        engine.HostEnvironment = opts.HostEnvironment ?? HyperaEnvironment.Unknown;
         engine.ConfigureConfigValues(config.RawValues);
         engine.ApplyGameData(gameData);
         compilation?.ApplyStaticInitializers(variables);

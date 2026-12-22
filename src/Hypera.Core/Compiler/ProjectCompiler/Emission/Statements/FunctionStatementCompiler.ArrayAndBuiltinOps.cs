@@ -82,6 +82,11 @@ public sealed partial class ErbProjectCompiler
                 return expr;
             }
 
+            if (dstVar.IsSetByGame && expr.ValueKind == VariableValueKind.Str)
+            {
+                return new KeywordSubscriptExpr(dstVar.Name, 1, expr, expr.Span) { ByPosition = true };
+            }
+
             if (expr is StrLiteralExpr constKey)
             {
                 if (_symbols.External.KeywordResolver is not null

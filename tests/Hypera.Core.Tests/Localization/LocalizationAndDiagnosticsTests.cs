@@ -85,7 +85,7 @@ public sealed class LocalizationAndDiagnosticsTests
                 keys.Add(prop.Name);
             }
 
-            Assert.Equal(304, keys.Count);
+            Assert.Equal(340, keys.Count);
             if (referenceKeys is null)
             {
                 referenceKeys = keys;

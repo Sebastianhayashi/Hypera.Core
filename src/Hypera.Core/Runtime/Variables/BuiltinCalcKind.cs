@@ -30,4 +30,6 @@ internal enum BuiltinCalcKind : byte
     GameBaseAllowVersion,
     GameBaseDefaultChara,
     GameBaseNoItem,
+    EnvHost,
+    EnvPlugins,
 }
