@@ -136,6 +136,11 @@ public sealed class HyperaGameLoadOptions
     public IAudioBackend? AudioBackend { get; init; }
 
     /// <summary>
+    /// Draws characters that no font of the game or the system has, on hosts without system fonts (the browser).
+    /// </summary>
+    public IGlyphRasterizer? GlyphRasterizer { get; init; }
+
+    /// <summary>
     /// Optional display snapshot sink for headless/Web/CloudEmuera hosts.
     /// </summary>
     public IDisplaySnapshotSink? DisplaySink { get; init; }
@@ -784,6 +789,7 @@ public sealed class HyperaGameHost : IDisposable
             opts.DisplaySink,
             opts.DatabaseBackendFactory,
             effectiveBoundary);
+        engine.Glyphs.Rasterizer = opts.GlyphRasterizer;
         if (opts.MaxSpriteCacheBytes.HasValue)
         {
             engine.Sprites.MaxDecodedCacheBytes = opts.MaxSpriteCacheBytes.Value;

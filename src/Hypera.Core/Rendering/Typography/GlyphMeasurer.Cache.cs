@@ -98,7 +98,8 @@ public sealed partial class GlyphMeasurer
         SKTextBlob? Blob,
         string? FallbackText,
         float FallbackOffsetX,
-        SKFont? FallbackFont);
+        SKFont? FallbackFont,
+        GlyphRun? Host = null);
 
     private sealed class CachedDrawPlan : IDisposable
     {
