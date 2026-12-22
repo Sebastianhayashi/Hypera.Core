@@ -48,4 +48,31 @@ public sealed class ExtensionCallOptimizerTests : IDisposable
         Assert.Equal(plain.Status, Play(BytecodeOptimizationProfile.DebugOptimized).Status);
         Assert.Equal(plain.Status, Play(BytecodeOptimizationProfile.Release).Status);
     }
+
+    /// <summary>A register that held 0 before the call holds the result of the call after it.</summary>
+    [Theory]
+    [InlineData("TA:0:0:0 = 0")]
+    [InlineData("TA:0:0:(X) = 0")]
+    [InlineData("Y = CFLAG:0:(X)")]
+    [InlineData("FLAG:0 = 0")]
+    [InlineData("X = 0")]
+    [InlineData("X = 1")]
+    [InlineData("TARGET:1 = 0")]
+    public void AnIndexThatCameFromAPlugin_IsNotTakenForTheConstantBeforeIt(string before)
+    {
+        EngineStepStatus Play(BytecodeOptimizationProfile profile)
+        {
+            PluginPackage plugin = _kit.Plugin("p.one", "@DO_ONE\n#FUNCTION\nRETURNF 1\n", ["INT ONE()=DO_ONE"]);
+            using HyperaGameHost host = LinkerTestKit.Game(
+                "@MAIN\n#DIM X\n#DIM Y\nADDVOIDCHARA\nTARGET:0 = 99\nTARGET:1 = 0\n"
+                    + $"{before}\nY = CFLAG:(TARGET:(ONE())):0\nSIF Y\n\tPRINTL a\nIF CFLAG:TARGET:0\nENDIF\nPRINTL survived\nQUIT\n",
+                "#HPR_FUNC ONE()",
+                [plugin],
+                CompilerOptions.Default with { OptimizationProfile = profile, IgnoreUncalledFunction = false });
+            return LinkerTestKit.Start(host);
+        }
+
+        Assert.Equal(EngineStepStatus.Faulted, Play(BytecodeOptimizationProfile.DebugUnoptimized));
+        Assert.Equal(EngineStepStatus.Faulted, Play(BytecodeOptimizationProfile.Release));
+    }
 }
