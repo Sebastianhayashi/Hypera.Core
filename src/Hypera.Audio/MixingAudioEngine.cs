@@ -17,6 +17,22 @@ public sealed class MixingAudioEngine : IDisposable
         public DecodedAudioClip? Clip;
         public int FrameCursor;
         public long SequenceId;
+
+        // A running fade goes linearly from FadeFrom to Volume over FadeFrames output frames.
+        public float FadeFrom;
+        public long FadeFrames;
+        public long FadePosition;
+
+        public float Level => FadePosition < FadeFrames
+            ? FadeFrom + ((Volume - FadeFrom) * (FadePosition / (float)FadeFrames))
+            : Volume;
+
+        public void SetVolume(int volume)
+        {
+            Volume = NullAudioBackend.ClampVolume(volume);
+            FadeFrames = 0;
+            FadePosition = 0;
+        }
     }
 
     private readonly IVirtualFileSystem? _vfs;
@@ -95,7 +111,7 @@ public sealed class MixingAudioEngine : IDisposable
             ActiveVoice voice = _seVoices[channelIndex];
             voice.IsPlaying = true;
             voice.VirtualPath = resolvedPath;
-            voice.Volume = NullAudioBackend.ClampVolume(volume);
+            voice.SetVolume(volume);
             voice.IsLooping = loop;
             voice.Clip = clip;
             voice.FrameCursor = 0;
@@ -146,7 +162,7 @@ public sealed class MixingAudioEngine : IDisposable
             ActiveVoice voice = _seVoices[chosenSlot];
             voice.IsPlaying = true;
             voice.VirtualPath = resolvedPath;
-            voice.Volume = NullAudioBackend.ClampVolume(volume);
+            voice.SetVolume(volume);
             voice.IsLooping = loop;
             voice.Clip = clip;
             voice.FrameCursor = 0;
@@ -195,7 +211,22 @@ public sealed class MixingAudioEngine : IDisposable
 
         lock (_sync)
         {
-            _seVoices[channelIndex].Volume = NullAudioBackend.ClampVolume(volume);
+            _seVoices[channelIndex].SetVolume(volume);
+        }
+    }
+
+    /// <summary>
+    /// Ramps a sound-effect channel from the level it has now to <paramref name="volume"/>. The ramp advances
+    /// with the mixed samples, and the channel snapshot reports the target at once.
+    /// </summary>
+    public void FadeSoundEffectVolume(int channelIndex, int volume, int durationMs)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ValidateChannel(channelIndex);
+
+        lock (_sync)
+        {
+            StartFade(_seVoices[channelIndex], volume, durationMs);
         }
     }
 
@@ -222,7 +253,7 @@ public sealed class MixingAudioEngine : IDisposable
         {
             _bgmVoice.IsPlaying = true;
             _bgmVoice.VirtualPath = resolvedPath;
-            _bgmVoice.Volume = NullAudioBackend.ClampVolume(volume);
+            _bgmVoice.SetVolume(volume);
             _bgmVoice.IsLooping = loop;
             _bgmVoice.Clip = clip;
             _bgmVoice.FrameCursor = 0;
@@ -248,7 +279,17 @@ public sealed class MixingAudioEngine : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         lock (_sync)
         {
-            _bgmVoice.Volume = NullAudioBackend.ClampVolume(volume);
+            _bgmVoice.SetVolume(volume);
+        }
+    }
+
+    /// <summary>Same as <see cref="FadeSoundEffectVolume"/> for the BGM channel.</summary>
+    public void FadeBgmVolume(int volume, int durationMs)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_sync)
+        {
+            StartFade(_bgmVoice, volume, durationMs);
         }
     }
 
@@ -303,10 +344,20 @@ public sealed class MixingAudioEngine : IDisposable
         _outputSink.WriteFloat32Interleaved(temp);
     }
 
+    private void StartFade(ActiveVoice voice, int volume, int durationMs)
+    {
+        float from = voice.Level;
+        voice.SetVolume(volume);
+        voice.FadeFrom = from;
+        voice.FadeFrames = Math.Max(0L, durationMs) * SampleRate / 1000L;
+    }
+
     private static void MixVoice(ActiveVoice voice, Span<float> destination, int frameCount, float groupGain)
     {
         if (!voice.IsPlaying || voice.Clip is null || voice.Clip.FrameCount == 0)
         {
+            // Fades keep time on channels that produce no samples here, such as a format without a decoder.
+            voice.FadePosition = Math.Min(voice.FadeFrames, voice.FadePosition + frameCount);
             return;
         }
 
@@ -330,6 +381,16 @@ public sealed class MixingAudioEngine : IDisposable
                     voice.FrameCursor = 0;
                     break;
                 }
+            }
+
+            if (voice.FadePosition < voice.FadeFrames)
+            {
+                gain = groupGain * (voice.Level / 100f);
+                voice.FadePosition++;
+            }
+            else if (voice.FadeFrames > 0)
+            {
+                gain = groupGain * (voice.Volume / 100f);
             }
 
             if (gain > 0f)
