@@ -275,8 +275,18 @@ public static partial class SaveStateCodec
         byte[] metaBytes = new byte[metaLen];
         ReadExactlyOrThrow(input, metaBytes, SaveStateRestoreFailureReason.InvalidFormat, "Truncated .hss metadata JSON section.");
 
-        SaveStateMetadata metadata = DeserializeMetadataJson(metaBytes, version);
-        return (metadata, version, flags);
+        try
+        {
+            return (DeserializeMetadataJson(metaBytes, version), version, flags);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            // Reading a string that is not valid UTF-8 throws InvalidOperationException.
+            throw new SaveStateFormatException(
+                SaveStateRestoreFailureReason.InvalidFormat,
+                "Corrupt .hss metadata JSON section.",
+                ex);
+        }
     }
 
     private static byte[] SerializeMetadataJson(SaveStateMetadata meta)

@@ -79,6 +79,10 @@ public sealed partial class VirtualConsoleBuffer
         _visualMutationVersion++;
     }
 
+    /// <summary>
+    /// Outlines the text printed from now on (<c>HPR_TEXT_OUTLINE</c>). Color emoji and the underline and
+    /// strikeout lines get no outline, and the window edge and a <c>&lt;div&gt;</c> box clip it.
+    /// </summary>
     public void SetTextOutline(uint rgb24, int width)
     {
         TextOutlineWidth = Math.Max(0, width);
@@ -92,7 +96,11 @@ public sealed partial class VirtualConsoleBuffer
         InvalidatePendingCache();
     }
 
-    /// <summary>Replaces the transform of every background image currently at <paramref name="depth"/>.</summary>
+    /// <summary>
+    /// Replaces the transform of every background image currently at <paramref name="depth"/>
+    /// (<c>HPR_LAYER_TRANSFORM</c>). The transform belongs to the image: a call before <c>SETBGIMAGE</c>
+    /// does nothing, and an image set afterwards starts untransformed.
+    /// </summary>
     public void SetBackgroundImageTransform(int depth, int offsetX, int offsetY, int scalePercent, int rotationDegrees, byte opacity)
     {
         for (int i = 0; i < _backgroundImages.Count; i++)
