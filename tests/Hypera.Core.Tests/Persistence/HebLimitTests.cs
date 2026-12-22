@@ -8,15 +8,7 @@ using Xunit;
 
 namespace Hypera.Tests.Persistence;
 
-/// <summary>
-/// Tests that need much memory, run after the others: games of the largest sizes, and games played many times over,
-/// each play of which leaves native memory behind.
-/// </summary>
-[CollectionDefinition(nameof(LargeGames), DisableParallelization = true)]
-public sealed class LargeGames;
-
 /// <summary>A game that compiles without an error can be written to a file.</summary>
-[Collection(nameof(LargeGames))]
 public sealed class HebLimitTests
 {
     private static string Repeat(int count, Func<int, string> line) => string.Concat(Enumerable.Range(0, count).Select(line));
