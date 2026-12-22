@@ -218,4 +218,64 @@ public sealed class PluginUsabilityTests : IDisposable
         Assert.Contains("'@SECRET'", host.Engine.FaultException!.Message, StringComparison.Ordinal);
         Assert.Contains("#HPR_EXPORT", host.Engine.FaultException.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("en", "Integer division by zero.", "(plugin 'a.b' 1.0.0, ERB/main.ERB line 3)")]
+    [InlineData("ja", "整数をゼロで割りました。", "(プラグイン 'a.b' 1.0.0、ERB/main.ERB の 3 行目)")]
+    [InlineData("zh-CN", "整数除以了零。", "（插件 'a.b' 1.0.0，ERB/main.ERB 第 3 行）")]
+    public void FaultInPluginCode_NamesThePluginItsFileAndItsLine(string language, string what, string where)
+    {
+        PluginPackage plugin = _kit.Plugin("a.b", "@CRASH_MAIN\n#DIM ZERO\nRESULT = 1 / ZERO\n", ["CRASH()=CRASH_MAIN"]);
+        var host = LinkerTestKit.Game("@MAIN\nCRASH\n", header: "#HPR_INSTR CRASH()\n", plugins: [plugin]);
+        host.Engine.Language = language;
+
+        Assert.Equal(Hypera.Runtime.EngineStepStatus.Faulted, LinkerTestKit.Start(host));
+
+        var fault = Assert.IsType<Hypera.Runtime.PluginFaultException>(host.Engine.FaultException);
+        Assert.IsType<DivideByZeroException>(fault.InnerException);
+        Assert.StartsWith(what, fault.Message, StringComparison.Ordinal);
+        Assert.Contains(where.Replace("ERB/main.ERB", fault.File, StringComparison.Ordinal), fault.Message, StringComparison.Ordinal);
+        Assert.EndsWith("main.ERB", fault.File, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(3, fault.Line);
+        Assert.Contains(host.Engine.TraceLog, log => log.Message.Contains(fault.Message, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("en", "Target function '@NOWHERE' was not found.")]
+    [InlineData("ja", "呼び出し先の関数 '@NOWHERE' が見つかりません。")]
+    [InlineData("zh-CN", "找不到目标函数 '@NOWHERE'。")]
+    public void FaultInGameCode_IsInTheLanguageOfTheEngineAndKeepsItsType(string language, string text)
+    {
+        var host = LinkerTestKit.Game("@MAIN\n#DIMS NAME = \"NOWHERE\"\nPRINTL before\nCALLFORM %NAME%\n");
+        host.Engine.Language = language;
+
+        Assert.Equal(Hypera.Runtime.EngineStepStatus.Faulted, LinkerTestKit.Start(host));
+
+        Assert.IsType<KeyNotFoundException>(host.Engine.FaultException);
+        Assert.Equal(text, host.Engine.FaultException!.Message);
+        Assert.Equal("before\n", LinkerTestKit.Output(host.Engine).Replace("\r", ""));
+    }
+
+    [Theory]
+    [InlineData("en", "The game did not open '@SECRET' to plugins.")]
+    [InlineData("ja", "#HPR_EXPORT")]
+    [InlineData("zh-CN", "#HPR_EXPORT")]
+    public void CallOfAGameFunctionThatIsNotOpen_IsToldInEveryLanguage(string language, string text)
+    {
+        PluginPackage plugin = _kit.Plugin("a.b", "@NEEDY_MAIN\nCALL SECRET\n", ["NEEDY()=NEEDY_MAIN"]);
+        var host = LinkerTestKit.Game(
+            "@MAIN\n#HPR_EXPORT\nNEEDY\n@SECRET\nPRINTL never\n",
+            header: "#HPR_INSTR NEEDY()\n",
+            plugins: [plugin],
+            options: Hypera.Configuration.CompilerOptions.Default with { IgnoreUncalledFunction = true });
+        host.Engine.Language = language;
+
+        Assert.Equal(Hypera.Runtime.EngineStepStatus.Faulted, LinkerTestKit.Start(host));
+
+        string message = host.Engine.FaultException!.Message;
+        Assert.Contains(text, message, StringComparison.Ordinal);
+        Assert.Contains("@SECRET", message, StringComparison.Ordinal);
+        Assert.Contains("'a.b' 1.0.0", message, StringComparison.Ordinal);
+        Assert.Equal(language != "en", message.Any(c => c > 0x3000));
+    }
 }

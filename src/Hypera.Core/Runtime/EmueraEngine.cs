@@ -497,7 +497,7 @@ public sealed partial class EmueraEngine : IDisposable
                 guarded.ProgramCounter = skipToPc;
                 RecordDiagnostic(
                     "DEBUGPRINT",
-                    $"Skipped faulty DEBUGPRINT* expression in non-debug mode: {ex.GetType().Name}: {ex.Message}",
+                    EngineText.Of("diag.runtime.debugprint_skipped", $"{ex.GetType().Name}: {ex.Message}"),
                     dedupeKey: null,
                     includeCallerLocation: true);
                 return true;

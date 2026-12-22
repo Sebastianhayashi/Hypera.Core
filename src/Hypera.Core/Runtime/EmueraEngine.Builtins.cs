@@ -171,7 +171,7 @@ public sealed partial class EmueraEngine
             }
             catch (Exception ex)
             {
-                formattedResult = $"Error: {ex.Message}";
+                formattedResult = EngineText.Of("diag.runtime.eval_error", ex.Message);
                 return false;
             }
         }
@@ -197,7 +197,7 @@ public sealed partial class EmueraEngine
             }
             catch (Exception ex)
             {
-                formattedResult = $"Error: {ex.Message}";
+                formattedResult = EngineText.Of("diag.runtime.eval_error", ex.Message);
                 return false;
             }
         }
@@ -218,7 +218,7 @@ public sealed partial class EmueraEngine
             }
             catch
             {
-                formattedResult = $"Error: {intEx.Message}";
+                formattedResult = EngineText.Of("diag.runtime.eval_error", intEx.Message);
                 return false;
             }
         }

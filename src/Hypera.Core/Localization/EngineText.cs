@@ -12,6 +12,12 @@ internal static class EngineText
     [ThreadStatic]
     private static string? _language;
 
+    [ThreadStatic]
+    private static int _depth;
+
+    /// <summary>Whether a running engine is what speaks on this thread.</summary>
+    public static bool IsRunning => _depth > 0;
+
     /// <summary>Null stands for the default of the program, <see cref="HyperaLocalizer.CurrentLocale"/>.</summary>
     public static string? Language => _language;
 
@@ -19,6 +25,7 @@ internal static class EngineText
     {
         var scope = new Scope(_language);
         _language = language;
+        _depth++;
         return scope;
     }
 
@@ -35,6 +42,10 @@ internal static class EngineText
 
     internal readonly ref struct Scope(string? previous)
     {
-        public void Dispose() => _language = previous;
+        public void Dispose()
+        {
+            _language = previous;
+            _depth--;
+        }
     }
 }

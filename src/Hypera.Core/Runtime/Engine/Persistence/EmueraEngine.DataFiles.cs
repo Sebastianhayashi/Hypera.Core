@@ -284,7 +284,7 @@ public sealed partial class EmueraEngine
         }
         catch (Exception ex)
         {
-            RecordDiagnostic("IO", $"SAVETEXT failed: {ex.Message}");
+            RecordDiagnostic("IO", EngineText.Of("diag.runtime.savetext_failed", ex.Message));
             return false;
         }
     }
@@ -392,7 +392,7 @@ public sealed partial class EmueraEngine
         }
         catch (Exception ex)
         {
-            RecordDiagnostic("IO", $"OUTPUTLOG failed: {ex.Message}");
+            RecordDiagnostic("IO", EngineText.Of("diag.runtime.outputlog_failed", ex.Message));
             return false;
         }
     }

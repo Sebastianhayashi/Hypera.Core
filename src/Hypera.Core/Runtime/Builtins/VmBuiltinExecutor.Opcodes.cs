@@ -249,7 +249,7 @@ internal static partial class VmBuiltinExecutor
                 {
                     engine.RecordDiagnostic(
                         "FONT",
-                        $"SETFONT requested unregistered font '{fontName}' (custom aliases: {string.Join(", ", engine.Fonts.CustomFamilyNames)})",
+                        EngineText.Of("diag.runtime.setfont_unregistered", fontName, string.Join(", ", engine.Fonts.CustomFamilyNames)),
                         dedupeKey: $"SETFONT:{fontName.Trim()}");
                 }
 

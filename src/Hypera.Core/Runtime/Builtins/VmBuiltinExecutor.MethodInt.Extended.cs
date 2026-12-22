@@ -30,7 +30,7 @@ internal static partial class VmBuiltinExecutor
                 {
                     engine.RecordDiagnostic(
                         "GFX",
-                        $"GCREATEFROMFILE failed: id={gid}, path='{imgPath}'",
+                        EngineText.Of("diag.runtime.gcreatefromfile_failed", gid, imgPath),
                         dedupeKey: $"GCREATEFROMFILE:{imgPath}");
                 }
 
