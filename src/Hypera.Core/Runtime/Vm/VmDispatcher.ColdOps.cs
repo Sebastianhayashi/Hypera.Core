@@ -37,7 +37,7 @@ internal static partial class VmDispatcher
         else
         {
             int curWidth = EastAsianStringOps.GetStrlenS(rawText, engine.Options.LanguageCodePage);
-            int pad = (int)width - curWidth;
+            int pad = ScriptStringLength.Require(1, width) - curWidth;
             if (pad <= 0)
             {
                 sb.Append(rawText);

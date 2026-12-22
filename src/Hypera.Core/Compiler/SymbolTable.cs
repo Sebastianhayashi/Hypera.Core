@@ -254,6 +254,28 @@ public sealed partial class SymbolTable
     private int _defaultArgfSize = 1000;
     private bool _dataDiagnosticsFlushed;
 
+    private long _foldedTotal;
+
+    /// <summary>
+    /// Whether a constant text of this length may be built now. Small ones are bounded by the source; large ones
+    /// are counted, because a few constants can multiply into any size.
+    /// </summary>
+    internal bool MayFold(long length)
+    {
+        if (length <= 1024)
+        {
+            return true;
+        }
+
+        if (length > CompileLimits.MaxFoldedStringLength || _foldedTotal + length > CompileLimits.MaxFoldedTotal)
+        {
+            return false;
+        }
+
+        _foldedTotal += length;
+        return true;
+    }
+
     public SymbolTable(CompilerOptions options, CompilerExternalContext? external = null)
     {
         _options = options ?? CompilerOptions.Default;

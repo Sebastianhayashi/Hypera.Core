@@ -24,6 +24,14 @@ public static class CompileLimits
     /// <summary>A longer constant text is not folded and is built when the script runs.</summary>
     public const int MaxFoldedStringLength = 1 << 20;
 
+    /// <summary>Folded texts above a kilobyte that one compilation may hold, in characters.</summary>
+    public const int MaxFoldedTotal = 32 << 20;
+
+    /// <summary>
+    /// The longest text that a repetition or a FORM width may make when the script runs; more is a script error.
+    /// </summary>
+    public const int MaxScriptStringLength = 10_000_000;
+
     /// <summary>A left operand this tall is continued as a <see cref="ChainExpr"/>.</summary>
     internal const int ChainHeight = 64;
 

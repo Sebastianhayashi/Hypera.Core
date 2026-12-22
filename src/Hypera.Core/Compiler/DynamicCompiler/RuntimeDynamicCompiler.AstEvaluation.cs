@@ -133,7 +133,7 @@ public sealed partial class RuntimeDynamicCompiler
                 string s = EvalStrNode(repeat.Left, engine, frame);
                 long count = EvalIntNode(repeat.Right, engine, frame);
                 if (count <= 0 || string.IsNullOrEmpty(s)) return string.Empty;
-                var sb = new StringBuilder(s.Length * (int)Math.Min(count, 1024));
+                var sb = new StringBuilder(ScriptStringLength.Require(s.Length, count));
                 for (long i = 0; i < count; i++) sb.Append(s);
                 return sb.ToString();
             }
@@ -322,7 +322,7 @@ public sealed partial class RuntimeDynamicCompiler
                         else
                         {
                             int curWidth = EastAsianStringOps.GetStrlenS(raw, engine.Options.LanguageCodePage);
-                            int pad = (int)width - curWidth;
+                            int pad = ScriptStringLength.Require(1, width) - curWidth;
                             if (pad <= 0)
                             {
                                 sb.Append(raw);

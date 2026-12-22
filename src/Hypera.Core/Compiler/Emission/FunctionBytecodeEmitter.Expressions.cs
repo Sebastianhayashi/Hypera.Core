@@ -45,7 +45,8 @@ internal sealed partial class FunctionBytecodeEmitter
                 when concat.Left.ValueKind == VariableValueKind.Str
                     && concat.Right.ValueKind == VariableValueKind.Str
                     && TryGetStaticStrConst(concat.Left, out string leftText)
-                    && TryGetStaticStrConst(concat.Right, out string rightText):
+                    && TryGetStaticStrConst(concat.Right, out string rightText)
+                    && _module.Symbols.MayFold((long)leftText.Length + rightText.Length):
                 text = string.Concat(leftText, rightText);
                 return true;
 
@@ -495,7 +496,8 @@ internal sealed partial class FunctionBytecodeEmitter
                     {
                         if (TryGetStaticStrConst(concat.Left, out string leftConst))
                         {
-                            if (TryGetStaticStrConst(concat.Right, out string rightConst))
+                            if (TryGetStaticStrConst(concat.Right, out string rightConst)
+                                && _module.Symbols.MayFold((long)leftConst.Length + rightConst.Length))
                             {
                                 EmitLoadStrLiteral(dstReg, string.Concat(leftConst, rightConst));
                                 return;
@@ -1150,6 +1152,24 @@ internal sealed partial class FunctionBytecodeEmitter
         out string suffix)
     {
         valueExpr = null;
+        prefix = string.Empty;
+        suffix = string.Empty;
+        long length = 0;
+        foreach (CompiledFormSegment segment in form.Segments)
+        {
+            length += segment switch
+            {
+                LiteralFormSegment literal => literal.Text.Length,
+                ValueFormSegment { Width: null, Value: StrLiteralExpr text } => text.Value.Length,
+                _ => 0,
+            };
+        }
+
+        if (!_module.Symbols.MayFold(length))
+        {
+            return false;
+        }
+
         string? singlePrefix = null;
         StringBuilder? prefixBuilder = null;
         string? singleSuffix = null;
