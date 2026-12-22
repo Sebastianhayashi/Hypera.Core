@@ -1046,3 +1046,10 @@ UseLanguage,JAPANESE,0
 UseLanguage,KOREAN,1
 UseLanguage,CHINESE_HANS,2
 UseLanguage,CHINESE_HANT,3
+BuiltinInstructionKind, HPR_OVERLAY, 309
+BuiltinInstructionKind, HPR_TEXT_OUTLINE, 310
+BuiltinInstructionKind, HPR_TEXT_BGCOLOR, 311
+BuiltinInstructionKind, HPR_LAYER_TRANSFORM, 312
+BuiltinInstructionKind, HPR_AUDIO_FADE, 313
+BuiltinMethodKind, HPR_HASINSTR, 308
+BuiltinMethodKind, HPR_AUDIO_STATE, 309
