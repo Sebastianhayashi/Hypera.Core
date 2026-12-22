@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
 using Hypera.Bytecode;
@@ -346,13 +347,30 @@ public sealed record PluginManifest
             }
 
             string value = element.GetString()!;
-            if (value.Length == 0 || value.Length > maxLength || value.Any(char.IsControl))
+            if (value.Length == 0 || value.Length > maxLength || HasHiddenCharacter(value))
             {
-                Error("HPX1008", "Field '{0}' must have 1 to {1} characters and no control characters.", field, maxLength.ToString(CultureInfo.InvariantCulture));
+                Error("HPX1008", "Field '{0}' must have 1 to {1} characters and no control or invisible formatting characters.", field, maxLength.ToString(CultureInfo.InvariantCulture));
                 return null;
             }
 
             return value;
+        }
+
+        /// <summary>
+        /// Control, bidirectional and other invisible characters, which could make a shown name read as another one.
+        /// </summary>
+        private static bool HasHiddenCharacter(string value)
+        {
+            foreach (Rune rune in value.EnumerateRunes())
+            {
+                if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
+                    or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private bool IsArray(JsonElement element, string field, int maxItems)
