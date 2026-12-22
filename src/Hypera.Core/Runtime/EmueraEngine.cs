@@ -324,6 +324,12 @@ public sealed partial class EmueraEngine : IDisposable
 
     internal void EmitYieldFrame(long awaitMilliseconds, bool notifyRedrawFlush, DisplayFrameReason reason)
     {
+        // An evaluation has no time to give away: the wait that the game is in goes on.
+        if (_evaluations > 0)
+        {
+            return;
+        }
+
         LastAwaitMilliseconds = awaitMilliseconds;
         Status = EngineStepStatus.Yielded;
         if (notifyRedrawFlush)
@@ -444,6 +450,17 @@ public sealed partial class EmueraEngine : IDisposable
                     EmitSnapshotInternal(DisplayFrameReason.Completed);
                 }
 
+                return Status;
+            }
+            catch (FlowChangedException) when (Status != EngineStepStatus.Completed)
+            {
+                // The next round runs what the change of flow left to do.
+            }
+            catch (FlowChangedException)
+            {
+                FlushPendingLine();
+                NotifyRedrawFlush();
+                EmitSnapshotInternal(DisplayFrameReason.Completed);
                 return Status;
             }
             catch (Exception ex) when (passiveDebugRecoveries < 64 && TryRecoverFromPassiveDebugPrintFault(ex))

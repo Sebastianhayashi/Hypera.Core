@@ -362,6 +362,7 @@
   "diag.ERA1937": "这里的 HPR_HASINSTR(\"{0}\") 只可能得到 0：'{0}' 既没有声明，也不是引擎内置的。请检查拼写，或用 #HPR_INSTR、#HPR_FUNC、#HPR_FUNCS 声明它。",
   "diag.runtime.unknown_index_name": "这个游戏的变量 '{0}' 没有名为 '{1}' 的下标。",
   "diag.runtime.extension_unbound": "没有插件承接扩展指令 '{0}'。",
+  "diag.runtime.flow_in_evaluation": "在控制台中求值时不能改变游戏的流程。",
   "diag.runtime.wait_in_synchronous_call": "“@{0}”在等待输入，但运行时字符串、GETMETH 和调试控制台必须立刻得到它的值。",
   "diag.runtime.body_omitted": "函数 '@{0}' 因为游戏从未调用而没有编译。要保留它，请在函数头下面加上 #HPR_EXPORT。",
   "diag.runtime.not_opened": "游戏没有把 '@{0}' 开放给插件。需要由游戏在该函数的标题行下面加上 #HPR_EXPORT。",

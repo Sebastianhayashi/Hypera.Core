@@ -362,6 +362,7 @@
   "diag.ERA1937": "HPR_HASINSTR(\"{0}\") can only give 0 here: '{0}' is neither declared nor built into the engine. Check the spelling, or declare it with #HPR_INSTR, #HPR_FUNC or #HPR_FUNCS.",
   "diag.runtime.unknown_index_name": "Variable '{0}' has no index named '{1}' in this game.",
   "diag.runtime.extension_unbound": "No plugin serves the extension instruction '{0}'.",
+  "diag.runtime.flow_in_evaluation": "An evaluation from the console cannot change the flow of the game.",
   "diag.runtime.wait_in_synchronous_call": "'@{0}' waited for input, but a run-time string, GETMETH or the debug console needs its value at once.",
   "diag.runtime.body_omitted": "Function '@{0}' was not compiled because the game never calls it. Add #HPR_EXPORT under its header to keep it.",
   "diag.runtime.not_opened": "The game did not open '@{0}' to plugins. The game has to add #HPR_EXPORT under the header of that function.",

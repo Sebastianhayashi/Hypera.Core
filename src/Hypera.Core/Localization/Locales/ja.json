@@ -362,6 +362,7 @@
   "diag.ERA1937": "HPR_HASINSTR(\"{0}\") はここでは常に 0 です。'{0}' は宣言されておらず、エンジンの組み込みでもありません。綴りを確認するか、#HPR_INSTR、#HPR_FUNC、#HPR_FUNCS で宣言してください。",
   "diag.runtime.unknown_index_name": "このゲームの変数 '{0}' には '{1}' という名前の添字がありません。",
   "diag.runtime.extension_unbound": "拡張命令 '{0}' を処理するプラグインがありません。",
+  "diag.runtime.flow_in_evaluation": "コンソールからの評価では、ゲームの進行を変えることはできません。",
   "diag.runtime.wait_in_synchronous_call": "'@{0}' が入力を待ちましたが、実行時文字列・GETMETH・デバッグコンソールではすぐに値が必要です。",
   "diag.runtime.body_omitted": "関数 '@{0}' はゲーム内で呼ばれないためコンパイルされていません。残すには関数ヘッダーの下に #HPR_EXPORT を追加してください。",
   "diag.runtime.not_opened": "ゲームは '@{0}' をプラグインに公開していません。ゲーム側でその関数の定義行の下に #HPR_EXPORT を追加する必要があります。",

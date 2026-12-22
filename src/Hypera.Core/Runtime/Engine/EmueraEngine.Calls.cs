@@ -39,48 +39,96 @@ public sealed partial class EmueraEngine
             ? new KeyNotFoundException(EngineText.Of("diag.runtime.not_opened", Module.Functions[functionId].Name))
             : null;
 
+    /// <summary>The name that the innermost synchronous call runs, or null when the script runs by itself.</summary>
+    private string? _synchronousCall;
+
+    private int _evaluations;
+
+    /// <summary>
+    /// Marks what follows as an evaluation that the host asks for. It leaves the game where it was, so an
+    /// instruction that changes the flow or waits refuses to run.
+    /// </summary>
+    internal EvaluationScope Evaluating()
+    {
+        _evaluations++;
+        return new(this);
+    }
+
+    internal readonly struct EvaluationScope(EmueraEngine engine) : IDisposable
+    {
+        public void Dispose() => engine._evaluations--;
+    }
+
+    /// <summary>Called before anything waits for the player: a synchronous call cannot be suspended.</summary>
+    internal void RefuseWaitInSynchronousCall()
+    {
+        if (_synchronousCall is { } name)
+        {
+            throw new EvaluationRefusedException(EngineText.Of("diag.runtime.wait_in_synchronous_call", name));
+        }
+    }
+
+    /// <summary>Called before the flow of the game changes.</summary>
+    internal void RefuseFlowChangeInEvaluation()
+    {
+        if (_evaluations > 0)
+        {
+            throw new EvaluationRefusedException(EngineText.Of("diag.runtime.flow_in_evaluation"));
+        }
+    }
+
     /// <summary>
     /// Runs the function that <paramref name="call"/> names to its end, for a caller that needs the value now: a
     /// run-time string, <c>GETMETH</c> or the debug console. Such a caller cannot be suspended, so a wait for input
-    /// is cancelled and reported as an error.
+    /// is reported as an error. When the function changes the flow of the game, the caller ends with it.
     /// </summary>
+    /// <exception cref="FlowChangedException">The function left nothing for the caller to return to.</exception>
     internal void RunSynchronousCall(CallFrame host, Instruction call)
     {
-        EngineStepStatus status = Status;
-        InputRequest? request = PendingInputRequest;
-        PendingScriptInputMeta? meta = _pendingScriptInputMeta;
         int depthBefore = _callStack.Count;
+        int eventsBefore = _eventStack.Count;
+        string? outer = _synchronousCall;
+        bool flowChanged = false;
         _callStack.Add(host);
         try
         {
+            _synchronousCall = Module.Functions[(int)call.Immediate].Name;
             InvokeStaticCall(host, call, isTry: false, isJump: false);
             while (_callStack.Count > depthBefore + 1)
             {
                 EngineStepStatus step = VmDispatcher.ExecuteStep(this, 100_000, minCallDepth: depthBefore + 1);
-                if (step == EngineStepStatus.WaitingInput)
-                {
-                    Status = status;
-                    PendingInputRequest = request;
-                    _pendingScriptInputMeta = meta;
-                    throw new InvalidOperationException(EngineText.Of("diag.runtime.wait_in_synchronous_call", Module.Functions[(int)call.Immediate].Name));
-                }
-
                 if (step is EngineStepStatus.Faulted or EngineStepStatus.Completed)
                 {
                     break;
                 }
             }
+
+            flowChanged = _callStack.Count <= depthBefore || _callStack[depthBefore] != host;
+            if (flowChanged)
+            {
+                throw new FlowChangedException();
+            }
         }
-        catch (Exception ex) when (_callStack.Count > depthBefore && _callStack[^1].Owner is not null)
+        catch (Exception ex) when (ex is not FlowChangedException && _callStack.Count > depthBefore && _callStack[^1].Owner is not null)
         {
             // Told here, while the frame of the plugin that knows the line is still there.
             throw AttributeToPlugin(ex);
         }
         finally
         {
-            while (_callStack.Count > depthBefore)
+            _synchronousCall = outer;
+            if (!flowChanged)
             {
-                _callStack.RemoveAt(_callStack.Count - 1);
+                while (_callStack.Count > depthBefore)
+                {
+                    _callStack.RemoveAt(_callStack.Count - 1);
+                }
+
+                // An event that the function called and did not finish would hold up those below it.
+                if (_eventStack.Count > eventsBefore)
+                {
+                    _eventStack.RemoveRange(eventsBefore, _eventStack.Count - eventsBefore);
+                }
             }
         }
     }
@@ -114,6 +162,7 @@ public sealed partial class EmueraEngine
 
     internal void HaltFromSystemQuit(bool restartRequested)
     {
+        RefuseFlowChangeInEvaluation();
         RestartRequested = restartRequested;
         UnwindAllFramesForBegin();
         Status = EngineStepStatus.Completed;
