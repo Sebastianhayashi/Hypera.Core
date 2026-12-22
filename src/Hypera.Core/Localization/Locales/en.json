@@ -653,6 +653,8 @@
   "diag.HPX2102": "'{0}' cannot be used with this game, because the game has a function named '@{1}'.",
   "diag.HPX2104": "'{0}' cannot be used, because its code is damaged: {1}",
   "diag.HPX2105": "'{0}' cannot be used, because it uses a built-in variable '{1}' that this engine does not have.",
+  "diag.HPX2106": "'{0}' cannot be used, because it lacks the function '@{1}' of its instruction '{2}'.",
+  "diag.HPX2107": "'{0}' cannot be used, because it declares '{1}' as a variable of characters or of the engine, which only a game can do.",
   "diag.HPX2199": "'{0}' was left out, because linking it failed in a way that the engine did not expect. Please report this: {1}",
   "diag.report.instructions": "Instructions",
   "diag.report.plugins": "Plugins",

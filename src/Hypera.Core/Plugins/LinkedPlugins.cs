@@ -159,7 +159,7 @@ internal sealed class LinkedPlugins
 
                 // Taken by a function of another spelling, which the game's rule for case does not keep apart.
                 return SlotsByName.ContainsKey(candidate)
-                    ? owner.StoredName(PluginUnit.Numbered(name[..(at + 1)] + owner.Package.Module.Functions[functionId - owner.FunctionBase].Name, functionId))
+                    ? owner.StoredName(PluginUnit.Numbered(name[..(at + 1)] + owner.Package.Module.Functions[functionId - owner.FunctionBase].Name, functionId - owner.FunctionBase))
                     : candidate;
             }
         }

@@ -358,6 +358,49 @@ public sealed class PluginLinkerRepairTests : IDisposable
     }
 
     [Fact]
+    public void ArgCount_ThroughAMacroOrRunTimeText_DoesNotCountDefaults_WhenUnoptimised()
+    {
+        const string game = """
+            @MAIN
+            PRINTFORML {F()}{G()}
+            @F(ARG = 4)
+            #FUNCTION
+            RETURNF HOWMANY
+            @G(ARG = 4)
+            #FUNCTION
+            RETURNF TOINT(STRFORM("{HPR_ARGCOUNT()}"))
+            """;
+        using HyperaGameHost host = Game(
+            game,
+            "#DEFINE HOWMANY HPR_ARGCOUNT()\n",
+            options: CompilerOptions.Default with { OptimizationProfile = BytecodeOptimizationProfile.DebugUnoptimized, IgnoreUncalledFunction = false });
+
+        Assert.Equal("00\n", Run(host));
+    }
+
+    [Theory]
+    [InlineData(BytecodeOptimizationProfile.DebugUnoptimized)]
+    [InlineData(BytecodeOptimizationProfile.Release)]
+    public void Catch_AMissingTargetsArguments_AreNotEvaluated(BytecodeOptimizationProfile profile)
+    {
+        const string game = """
+            @MAIN
+            TRYCCALL NOWHERE, TOUCH()
+            CATCH
+                PRINTFORML {FLAG:0}
+            ENDCATCH
+            @TOUCH()
+            #FUNCTION
+            FLAG:0 = 1
+            RETURNF 0
+            """;
+        using HyperaGameHost host = Game(
+            game, options: CompilerOptions.Default with { OptimizationProfile = profile, IgnoreUncalledFunction = false });
+
+        Assert.Equal("0\n", Run(host));
+    }
+
+    [Fact]
     public void AMacroOfAPlugin_WorksInRunTimeText_AlsoFromAHpx()
     {
         PluginPackage alice = Compiled(

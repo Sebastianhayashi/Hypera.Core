@@ -60,7 +60,7 @@ public static class PluginBinder
         private int _claims;
         private Dictionary<string, List<(int Unit, ExtensionSignature Written)>>? _users;
         private readonly Dictionary<string, Binding> _trials = new(StringComparer.Ordinal);
-        private long _adviceBudget = 100_000;
+        private long _adviceBudget = 50_000;
 
         // Units in the order in which they joined, waiting for their used and for their declared instructions.
         private readonly Queue<int> _used = new([Game]);

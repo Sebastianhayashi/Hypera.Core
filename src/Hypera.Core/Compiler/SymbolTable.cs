@@ -372,6 +372,8 @@ public sealed partial class SymbolTable
 
     public bool IsMacroDefined(string name) => _macros.ContainsKey(name);
 
+    private string[]? _countingMacros;
+
     /// <summary>Whether a line of script may call <c>HPR_ARGCOUNT</c>, by name or through a macro.</summary>
     internal bool MayCountArguments(ReadOnlySpan<char> line)
     {
@@ -380,10 +382,13 @@ public sealed partial class SymbolTable
             return true;
         }
 
-        foreach ((string name, DefineMacroSymbol macro) in _macros)
+        // Macros are complete before any body is read, and hardly ever one of them asks.
+        _countingMacros ??= [.. _macros
+            .Where(static m => m.Value.ReplacementTokens.Any(static t => t.ToString().Contains("HPR_ARGCOUNT", StringComparison.OrdinalIgnoreCase)))
+            .Select(static m => m.Key)];
+        foreach (string name in _countingMacros)
         {
-            if (line.Contains(name, StringComparison.OrdinalIgnoreCase)
-                && macro.ReplacementTokens.Any(static t => t.ToString()!.Contains("HPR_ARGCOUNT", StringComparison.OrdinalIgnoreCase)))
+            if (line.Contains(name, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }

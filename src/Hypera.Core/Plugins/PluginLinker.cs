@@ -49,6 +49,10 @@ public static class PluginLinker
             {
                 return LinkSet(shared, plugins, failed);
             }
+            catch (PluginFault fault) when (!failed.ContainsKey(fault.Plugin.Id))
+            {
+                failed.Add(fault.Plugin.Id, Unexpected(fault.Plugin, fault.InnerException!));
+            }
             catch (Exception ex) when (ex is not OutOfMemoryException && !shared.Failed)
             {
                 // The last line of defence: what no check foresaw leaves out one plugin, not the game.
@@ -148,7 +152,9 @@ public static class PluginLinker
         {
             if (!module.GetEngineFunctionNameMap().ContainsKey(instruction.Handler))
             {
-                return Damaged($"the function '@{instruction.Handler}' is missing");
+                return PluginProblems.Error(
+                    "HPX2106", plugin.Location, "'{0}' cannot be used, because it lacks the function '@{1}' of its instruction '{2}'.",
+                    plugin.Id, instruction.Handler, instruction.Signature.Name);
             }
         }
 
@@ -163,11 +169,18 @@ public static class PluginLinker
             }
             else if (variable.IsCharaData || variable.Scope is VariableScopeKind.CharacterDim or VariableScopeKind.BuiltinStatic)
             {
-                return Damaged($"'{variable.Name}' is declared as a variable of characters or of the engine");
+                return PluginProblems.Error(
+                    "HPX2107", plugin.Location, "'{0}' cannot be used, because it declares '{1}' as a variable of characters or of the engine, which only a game can do.",
+                    plugin.Id, variable.Name);
             }
         }
 
         return null;
+    }
+
+    private sealed class PluginFault(PluginPackage plugin, Exception error) : Exception(error.Message, error)
+    {
+        public PluginPackage Plugin { get; } = plugin;
     }
 
     /// <summary>What all plugins of one link share with the game. A fault in here is the game's, not a plugin's.</summary>
@@ -255,7 +268,15 @@ public static class PluginLinker
 
         foreach (PluginPackage plugin in plugins)
         {
-            units.Add(Relocate(units.Count, plugin, builtins, functions, variables, slotsByName, functionOwners));
+            try
+            {
+                units.Add(Relocate(units.Count, plugin, builtins, functions, variables, slotsByName, functionOwners));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException && !shared.Failed)
+            {
+                // Here the plugin at fault is known, even when a later one is why it takes part.
+                throw new PluginFault(plugin, ex);
+            }
         }
 
         ImmutableArray<PluginUnit> all = units.MoveToImmutable();
