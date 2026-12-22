@@ -1,6 +1,7 @@
 using System.Text;
 using Hypera.Compiler;
 using Hypera.Diagnostics;
+using Hypera.Localization;
 using Xunit;
 
 namespace Hypera.Tests.Compiler;
@@ -154,6 +155,36 @@ public sealed class HostileSourceTests
         string header = "#DEFINE BIG " + Repeat("SELF ", 100) + "\n#DEFINE SELF " + Repeat("+1", 20_000) + "\n#DIM CONST K = BIG\n";
 
         Assert.Equal("ERA1124", Problems((header, "@SYSTEM_TITLE\nQUIT\n"))[0].Code);
+    }
+
+    [Fact]
+    public void LimitErrors_AreLocalized()
+    {
+        (string Header, string Source)[] scripts =
+        [
+            ("", "@SYSTEM_TITLE\nR = 1" + Repeat("+1", 300_000) + "+A" + Repeat("+A", 300_000) + "\n"),
+            Constructs["paren"](1_000),
+            Constructs["mixed"](25),
+            ("#DEFINE BIG 1" + Repeat("+1", 50_000) + "\n", "@SYSTEM_TITLE\n" + Repeat("A = BIG\n", 2_000)),
+            Title("CALL F" + Repeat(", 1", 70_000), rest: "@F\n"),
+            Constructs["select"](1_100),
+        ];
+        using var localizer = new HyperaLocalizer();
+        var seen = new HashSet<string>();
+        foreach ((string Header, string Source) script in scripts)
+        {
+            Diagnostic problem = Problems(script).First(d => d.Code.StartsWith("ERA112", StringComparison.Ordinal));
+            seen.Add(problem.Code);
+            foreach (string locale in new[] { "en", "ja", "zh-CN" })
+            {
+                Assert.DoesNotContain("{0}", problem.FormatMessage(localizer, locale));
+            }
+
+            Assert.NotEqual(problem.FormatMessage(localizer, "en"), problem.FormatMessage(localizer, "ja"));
+            Assert.NotEqual(problem.FormatMessage(localizer, "en"), problem.FormatMessage(localizer, "zh-CN"));
+        }
+
+        Assert.Equal(["ERA1124", "ERA1125", "ERA1126", "ERA1127", "ERA1128", "ERA1129"], seen.Order());
     }
 
     [Fact]
