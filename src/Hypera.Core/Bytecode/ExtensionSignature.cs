@@ -26,6 +26,14 @@ public readonly record struct ExtensionParameter(ExtensionValueKind Kind, bool I
 }
 
 /// <summary>
+/// An extension instruction that a game declares. <c>CallExtension</c> refers to it by its position in
+/// <see cref="BytecodeModule.ExtensionImports"/>.
+/// </summary>
+/// <param name="Signature">The declared call shape.</param>
+/// <param name="IsUsed">The game's code uses the instruction directly; otherwise it is only declared.</param>
+public sealed record ExtensionImport(ExtensionSignature Signature, bool IsUsed);
+
+/// <summary>
 /// Call shape of an instruction that a game imports, or that a plugin provides.
 /// </summary>
 /// <param name="Name">Instruction name, compared without regard to case.</param>

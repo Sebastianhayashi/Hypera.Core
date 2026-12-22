@@ -237,7 +237,7 @@ public sealed class BytecodeModule
     public ImmutableArray<EventFunctionGroup> EventGroups { get; init; } = [];
     public ImmutableArray<VariableSlotDescriptor> StaticVariables { get; init; } = [];
     public ImmutableArray<string> DefinedMacros { get; init; } = [];
-    public ImmutableArray<ExtensionSignature> ExtensionImports { get; init; } = [];
+    public ImmutableArray<ExtensionImport> ExtensionImports { get; init; } = [];
     public ImmutableArray<string> RequiredFeatures { get; init; } = [];
     public SourceMap SourceMap { get; init; } = SourceMap.Empty;
     public FunctionStaticDefaultSizes DefaultFunctionStaticSizes { get; init; } = FunctionStaticDefaultSizes.Default;

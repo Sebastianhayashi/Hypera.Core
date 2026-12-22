@@ -132,6 +132,7 @@ public enum OpCode : ushort
     BeginSystemPhase = 0x00A1,
 
     // Plugin Platform
+    /// <summary>Operands as <see cref="Call"/> with an import index; see <see cref="Compiler.BytecodeAbi"/>.</summary>
     CallExtension = 0x00A2,
     LoadByRefTarget = 0x00A3,
 

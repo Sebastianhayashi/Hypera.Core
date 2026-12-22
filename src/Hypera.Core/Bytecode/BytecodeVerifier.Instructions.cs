@@ -16,6 +16,7 @@ public static partial class BytecodeVerifier
         int fnEnd,
         Instruction insn,
         int funcCount,
+        int importCount,
         ImmutableArray<long> intConsts,
         ImmutableArray<string> strConsts,
         ImmutableArray<DenseIntJumpTable> denseJumpTables,
@@ -191,10 +192,6 @@ public static partial class BytecodeVerifier
                     return CheckInt(insn.A, "A")
                         && (origin == VariableSlotOrigin.ModuleStatic ? CheckStaticSlot(slotId) : CheckFrameLocalSlot(slotId, out _));
                 }
-
-                // The operand layout of CallExtension is not defined yet, so there is nothing to check.
-                case OpCode.CallExtension:
-                    return true;
 
                 case OpCode.LoadStrConst:
                     return CheckStr(insn.A, "A") && CheckStrConst(insn.Immediate);
@@ -735,6 +732,17 @@ public static partial class BytecodeVerifier
                     if ((uint)insn.Immediate >= (uint)funcCount)
                     {
                         localError = $"Function '{fn.Name}' PC {pc} ({insn.Op}): target FunctionId {insn.Immediate} out of bounds (Functions.Length={funcCount}).";
+                        return false;
+                    }
+
+                    return CheckUserCallWindow(fn, pc, insn, intRegs, strRegs, ref maxInt, ref maxStr, out localError);
+                }
+
+                case OpCode.CallExtension:
+                {
+                    if ((uint)insn.Immediate >= (uint)importCount)
+                    {
+                        localError = $"Function '{fn.Name}' PC {pc} ({insn.Op}): import index {insn.Immediate} out of bounds (ExtensionImports.Length={importCount}).";
                         return false;
                     }
 

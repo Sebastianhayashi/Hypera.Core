@@ -2264,6 +2264,7 @@ internal static class BytecodeCfgOptimizer
             case OpCode.LoadRefInt:
             case OpCode.ForStep:
             case OpCode.Call:
+            case OpCode.CallExtension:
             case OpCode.TryCall:
             case OpCode.CallDynamic:
             case OpCode.WaitInput:
@@ -2324,7 +2325,6 @@ internal static class BytecodeCfgOptimizer
             case OpCode.GraphicsDrawRect:
             case OpCode.GraphicsCompose:
             case OpCode.SpriteCreate:
-            case OpCode.CallExtension:
                 regTag.AsSpan(0, intRegCount).Clear();
                 break;
         }
@@ -3047,7 +3047,7 @@ internal static class BytecodeCfgOptimizer
                     {
                         OpCode.CatchEnter => 1UL << catchTargetIndex![last.Immediate],
                         OpCode.CatchLeave => 0UL,
-                        OpCode.Call or OpCode.TryCall or OpCode.CallDynamic => 0UL,
+                        OpCode.Call or OpCode.CallExtension or OpCode.TryCall or OpCode.CallDynamic => 0UL,
                         _ => inC,
                     };
 
@@ -3819,6 +3819,7 @@ internal static class BytecodeCfgOptimizer
                 break;
 
             case OpCode.Call:
+            case OpCode.CallExtension:
             case OpCode.TryCall:
             case OpCode.JumpFunc:
             case OpCode.TryJumpFunc:

@@ -82,7 +82,9 @@ internal static class BytecodePostLinkOptimizer
         SourceMap sourceMap,
         ImmutableArray<DenseIntJumpTable> denseJumpTables = default,
         ImmutableArray<SparseIntJumpTable> sparseJumpTables = default,
-        ImmutableArray<StringJumpTable> strJumpTables = default)
+        ImmutableArray<StringJumpTable> strJumpTables = default,
+        ImmutableArray<ExtensionImport> extensionImports = default,
+        ImmutableArray<string> requiredFeatures = default)
     {
         ImmutableArray<DenseIntJumpTable> normDense = denseJumpTables.IsDefault ? [] : denseJumpTables;
         ImmutableArray<SparseIntJumpTable> normSparse = sparseJumpTables.IsDefault ? [] : sparseJumpTables;
@@ -131,6 +133,8 @@ internal static class BytecodePostLinkOptimizer
                 defaultSizes,
                 eventGroups,
                 definedMacros,
+                extensionImports,
+                requiredFeatures,
                 new PostLinkState(instructions, intConsts, strConsts, normDense, normSparse, normStr, functions, staticVars, sourceMap, baseFlags));
         }
 
@@ -209,6 +213,8 @@ internal static class BytecodePostLinkOptimizer
             defaultSizes,
             eventGroups,
             definedMacros,
+            extensionImports,
+            requiredFeatures,
             new PostLinkState(
                 [.. insnArr],
                 [.. intConstList],
@@ -228,6 +234,8 @@ internal static class BytecodePostLinkOptimizer
         FunctionStaticDefaultSizes defaultSizes,
         ImmutableArray<EventFunctionGroup> eventGroups,
         ImmutableArray<string> definedMacros,
+        ImmutableArray<ExtensionImport> extensionImports,
+        ImmutableArray<string> requiredFeatures,
         in PostLinkState state)
     {
         return new BytecodeModule
@@ -252,6 +260,9 @@ internal static class BytecodePostLinkOptimizer
             EventGroups = eventGroups,
             StaticVariables = state.StaticVariables,
             DefinedMacros = definedMacros,
+            // CallExtension holds indexes into the imports, so no pass may reorder or prune them.
+            ExtensionImports = extensionImports.IsDefault ? [] : extensionImports,
+            RequiredFeatures = requiredFeatures.IsDefault ? [] : requiredFeatures,
             SourceMap = state.SourceMap,
             DefaultFunctionStaticSizes = defaultSizes,
         };
@@ -1019,9 +1030,6 @@ internal static class BytecodePostLinkOptimizer
             case OpCode.DynamicGetVarStr:
                 return insn.A == reg;
 
-            case OpCode.CallExtension:
-                return true;
-
             case OpCode.FormatStr1:
             {
                 BytecodeAbi.UnpackFormatStr1Aux(insn.Aux, out _, out bool directPrint, out _);
@@ -1029,6 +1037,7 @@ internal static class BytecodePostLinkOptimizer
             }
 
             case OpCode.Call:
+            case OpCode.CallExtension:
             case OpCode.CallDynamic:
             case OpCode.TryCall:
                 return (insn.Aux & BytecodeAbi.CallExpectsStringReturnBit) != 0 && insn.A == reg;

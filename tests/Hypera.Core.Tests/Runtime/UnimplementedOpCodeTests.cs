@@ -16,6 +16,7 @@ public sealed class UnimplementedOpCodeTests
         var module = new BytecodeModule
         {
             Header = BytecodeModuleHeader.Create(2, 1, 0, 0, 0),
+            ExtensionImports = [new ExtensionImport(new ExtensionSignature("FADE", ExtensionValueKind.None, [], false), true)],
             Instructions = [Instruction.Simple(op), Instruction.Simple(OpCode.ReturnVoid)],
             Functions = [new FunctionDescriptor(0, "SYSTEM_TITLE", 0, 2, 1, 1, false, null, EventDirectiveFlags.None, [], [])],
         };
