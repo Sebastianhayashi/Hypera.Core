@@ -54,7 +54,7 @@ public static partial class SaveStateCodec
                 WriteGraphicsSection(writer, payload.Graphics);
                 WriteSpritesSection(writer, payload.Sprites);
                 WriteEngineRuntimeSection(writer, payload.Engine);
-                SectionArea.WriteEmpty(writer);
+                WriteObjectOwners(writer, payload.ObjectOwners);
                 writer.Flush();
             }
 
@@ -218,7 +218,18 @@ public static partial class SaveStateCodec
         GraphicsSaveStateSnapshot graphics = ReadGraphicsSection(reader, opts);
         SpriteSaveStateSnapshot sprites = ReadSpritesSection(reader, opts);
         EngineRuntimeSaveStateSnapshot engineRuntime = ReadEngineRuntimeSection(reader, opts);
-        if (SectionArea.Skip(reader) is not null)
+        ObjectOwnerSaveState[] objectOwners = [];
+        string? unknown = SectionArea.Skip(reader, (tag, version, length) =>
+        {
+            if (tag != ObjectOwnersTag || version != 1)
+            {
+                return false;
+            }
+
+            objectOwners = ReadObjectOwners(reader, opts);
+            return true;
+        });
+        if (unknown is not null)
         {
             throw NewerVersion();
         }
@@ -233,6 +244,7 @@ public static partial class SaveStateCodec
             Console = console,
             Graphics = graphics,
             Sprites = sprites,
+            ObjectOwners = objectOwners,
             Engine = engineRuntime,
         };
 

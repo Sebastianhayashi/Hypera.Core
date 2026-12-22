@@ -180,6 +180,7 @@ internal sealed class EngineSaveStatePayload : IDisposable
     public required GraphicsSaveStateSnapshot Graphics { get; init; }
     public required SpriteSaveStateSnapshot Sprites { get; init; }
     public required EngineRuntimeSaveStateSnapshot Engine { get; init; }
+    public ObjectOwnerSaveState[] ObjectOwners { get; init; } = [];
 
     public void Dispose()
     {
@@ -370,7 +371,14 @@ internal sealed class GraphicsSurfaceSaveStateEntry : IDisposable
     private GraphicsSurface? _ownedSurface;
     private bool _disposed;
 
-    public required int Id { get; init; }
+    private int _id;
+
+    public required int Id
+    {
+        get => _id;
+        init => _id = value;
+    }
+
     public required int Width { get; init; }
     public required int Height { get; init; }
     public required long InstanceToken { get; init; }
@@ -389,6 +397,14 @@ internal sealed class GraphicsSurfaceSaveStateEntry : IDisposable
     {
         get => _disposed ? null : _ownedSurface;
         init => _ownedSurface = value;
+    }
+
+    /// <summary>The same canvas under another id. It is a view: this entry keeps owning the surface.</summary>
+    public GraphicsSurfaceSaveStateEntry WithId(int id)
+    {
+        var copy = (GraphicsSurfaceSaveStateEntry)MemberwiseClone();
+        copy._id = id;
+        return copy;
     }
 
     public byte[] GetOrEncodePng()
@@ -438,6 +454,26 @@ internal sealed class GraphicsSaveStateSnapshot : IDisposable
         }
     }
 }
+
+internal enum SavedObjectKind : byte
+{
+    Canvas = 1,
+    Sprite = 2,
+    Map = 3,
+    Xml = 4,
+    DataTable = 5,
+}
+
+/// <summary>
+/// The plugin that an object of the state belongs to, by its place in the plugin table. A canvas has its saved id
+/// and the number the plugin gave it, everything else the key it is stored under.
+/// </summary>
+internal sealed record ObjectOwnerSaveState(
+    SavedObjectKind Kind,
+    string Name,
+    int CanvasId,
+    int Owner,
+    int CanvasNumber);
 
 internal sealed record SpriteFrameSaveStateEntry(
     int? GraphicsId,

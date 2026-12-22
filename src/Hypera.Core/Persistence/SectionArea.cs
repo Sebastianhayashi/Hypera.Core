@@ -13,10 +13,26 @@ internal static class SectionArea
 
     public static void WriteEmpty(BinaryWriter writer) => writer.Write(0u);
 
-    /// <summary>Reads past the area. This version knows no section.</summary>
-    /// <returns>The tag of a required section, or null when the file can be read.</returns>
+    /// <summary>Writes an area of one required section.</summary>
+    public static void WriteRequired(BinaryWriter writer, string tag, ushort version, ReadOnlySpan<byte> payload)
+    {
+        writer.Write(1u);
+        writer.Write(Encoding.ASCII.GetBytes(tag));
+        writer.Write(Required);
+        writer.Write(version);
+        writer.Write((ulong)payload.Length);
+        writer.Write(payload);
+    }
+
+    /// <summary>Reads past the area.</summary>
+    /// <param name="reader">At the start of the area.</param>
+    /// <param name="known">
+    /// Takes the tag, the version and the length of a section, reads it and returns true, or leaves it and returns
+    /// false.
+    /// </param>
+    /// <returns>The tag of a required section nobody took, or null when the file can be read.</returns>
     /// <exception cref="InvalidDataException">The area is damaged.</exception>
-    public static string? Skip(BinaryReader reader)
+    public static string? Skip(BinaryReader reader, Func<string, ushort, int, bool>? known = null)
     {
         try
         {
@@ -31,8 +47,13 @@ internal static class SectionArea
             {
                 string tag = Encoding.ASCII.GetString(reader.ReadBytes(4));
                 ushort flags = reader.ReadUInt16();
-                reader.ReadUInt16(); // Section version.
+                ushort version = reader.ReadUInt16();
                 ulong length = reader.ReadUInt64();
+                if (known is not null && length <= int.MaxValue && known(tag, version, (int)length))
+                {
+                    continue;
+                }
+
                 if ((flags & Required) != 0)
                 {
                     return tag;
