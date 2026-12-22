@@ -130,7 +130,9 @@ public sealed class SkiaFrameCompositor : IDisposable
                     op.FontFamily,
                     FontStyleFlags.Regular,
                     RenderingColor.FromRgba(op.ColorRgba),
-                    op.SamplingMode);
+                    op.SamplingMode,
+                    RenderingColor.FromRgba(op.OutlineColorRgba),
+                    op.OutlineWidth);
             }
             else if (op.Kind == DisplayOperationKind.DrawShape)
             {
@@ -202,13 +204,30 @@ public sealed class SkiaFrameCompositor : IDisposable
             {
                 if (sprites.TryResolveFrame(bg.SpriteName, graphics, scene.ElapsedAnimationMs, out SpriteResolvedFrame frame))
                 {
+                    float opacity = bg.Opacity * (bg.TransformOpacity / 255f);
                     using var paint = new SKPaint
                     {
-                        Color = new SKColor(255, 255, 255, (byte)Math.Clamp((int)MathF.Round(bg.Opacity * 255f), 0, 255)),
+                        Color = new SKColor(255, 255, 255, (byte)Math.Clamp((int)MathF.Round(opacity * 255f), 0, 255)),
                     };
                     var src = new SKRect(frame.SourceRect.Left, frame.SourceRect.Top, frame.SourceRect.Right, frame.SourceRect.Bottom);
                     var dst = new SKRect(0, 0, scene.Viewport.LogicalWidth, scene.Viewport.LogicalHeight);
+                    bool moved = bg.OffsetX != 0 || bg.OffsetY != 0 || bg.ScalePercent != 100 || bg.RotationDegrees != 0;
+                    if (moved)
+                    {
+                        float centerX = scene.Viewport.LogicalWidth * 0.5f;
+                        float centerY = scene.Viewport.LogicalHeight * 0.5f;
+                        canvas.Save();
+                        canvas.Translate(centerX + bg.OffsetX, centerY + bg.OffsetY);
+                        canvas.RotateDegrees(bg.RotationDegrees % 360);
+                        canvas.Scale(bg.ScalePercent / 100f);
+                        canvas.Translate(-centerX, -centerY);
+                    }
+
                     DrawBitmapZeroCopy(canvas, frame.Bitmap, src, dst, SmoothNoMipmapSampling, paint);
+                    if (moved)
+                    {
+                        canvas.Restore();
+                    }
                 }
             }
         }
@@ -325,7 +344,18 @@ public sealed class SkiaFrameCompositor : IDisposable
             }
         }
 
-        // 5. Tooltip (always on top)
+        // 5. HPR_OVERLAY mask: covers the game's picture, not the tooltip
+        if (scene.Overlay is { } overlay)
+        {
+            uint rgba = overlay.Evaluate(scene.ElapsedAnimationMs);
+            if ((rgba & 0xFFu) != 0)
+            {
+                using var overlayPaint = new SKPaint { Color = RenderingColor.FromRgba(rgba), Style = SKPaintStyle.Fill };
+                canvas.DrawRect(0, 0, scene.Viewport.LogicalWidth, scene.Viewport.LogicalHeight, overlayPaint);
+            }
+        }
+
+        // 6. Tooltip (always on top)
         if (!string.IsNullOrEmpty(scene.Tooltip.ActiveText))
         {
             DrawTooltip(canvas, scene.Tooltip, scene.Viewport, scene.DefaultFontFamily);
@@ -393,6 +423,17 @@ public sealed class SkiaFrameCompositor : IDisposable
             case ConsolePartKind.Text:
                 if (!string.IsNullOrEmpty(part.Text))
                 {
+                    if ((part.BackgroundRgba & 0xFFu) != 0 && part.Width > 0f && part.Height > 0f)
+                    {
+                        using var textBgPaint = new SKPaint
+                        {
+                            Color = RenderingColor.FromRgba(part.BackgroundRgba),
+                            Style = SKPaintStyle.Fill,
+                            IsAntialias = false,
+                        };
+                        canvas.DrawRect(originOffsetX + part.X, lineTopY + part.YOffset, part.Width, part.Height, textBgPaint);
+                    }
+
                     if (isHoveredButton &&
                         part.ColorRgba == part.FocusColorRgba &&
                         part.Width > 0f &&
@@ -418,7 +459,9 @@ public sealed class SkiaFrameCompositor : IDisposable
                         part.FontFamily,
                         part.FontStyle,
                         RenderingColor.FromRgba(rgba),
-                        part.SamplingMode);
+                        part.SamplingMode,
+                        RenderingColor.FromRgba(part.OutlineColorRgba),
+                        part.OutlineWidth);
                 }
 
                 break;

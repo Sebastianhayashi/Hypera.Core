@@ -719,6 +719,9 @@ public sealed class ReplayPlayer : IDisposable
         public bool ReadWindowActive(bool liveValue) =>
             _owner.TryConsumeBoundaryEvent(ReplayEventKind.WindowActive, out ReplayEvent ev) && ev.Flags != 0;
 
+        public bool ReadAudioPlaying(int channel, bool liveValue) =>
+            _owner.TryConsumeBoundaryEvent(ReplayEventKind.AudioPlaying, out ReplayEvent ev) && ev.Flags != 0;
+
         public bool ReadSkipFlag(BoundarySkipKind kind, bool liveValue) =>
             _owner.TryConsumeBoundaryEvent(ReplayEventKind.SkipFlag, out ReplayEvent ev) && ev.Flags != 0;
 

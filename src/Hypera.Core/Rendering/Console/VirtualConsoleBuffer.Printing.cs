@@ -119,7 +119,8 @@ public sealed partial class VirtualConsoleBuffer
             if (!string.IsNullOrEmpty(html))
             {
                 FlushPendingRunsToHtml();
-                _pendingHtmlBuffer.Append(html);
+                string effects = TextEffectAttributes(TextOutlineRgba, TextOutlineWidth, TextBackgroundRgba);
+                _pendingHtmlBuffer.Append(effects.Length == 0 ? html : $"<font{effects}>{html}</font>");
                 InvalidatePendingCache();
             }
 
@@ -131,7 +132,7 @@ public sealed partial class VirtualConsoleBuffer
             NewLine();
         }
 
-        CommitHtmlLine(html ?? string.Empty, noWrap);
+        CommitHtmlLine(html ?? string.Empty, noWrap, applyTextEffects: true);
     }
 
     /// <summary>

@@ -7,6 +7,8 @@
   "diag.severity.info": "info",
   "diag.severity.warning": "warning",
   "diag.severity.error": "error",
+  "diag.runtime_argument_out_of_range": "{0}: argument {1} must be between {2} and {3}, but was {4}.",
+  "diag.savestate_older_version": "This save state (.hss format {0}) was made by an older Hypera and cannot be loaded (this version reads format {1}).",
   "diag.compile_failed": "Compilation failed with {0} error(s). First error: {1}",
   "diag.compile_failed_count": "Compilation failed with {0} diagnostic(s).",
   "diag.ERA1001": "Unexpected line-continuation closing brace '}' without matching '{'.",

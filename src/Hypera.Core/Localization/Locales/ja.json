@@ -7,6 +7,8 @@
   "diag.severity.info": "情報",
   "diag.severity.warning": "警告",
   "diag.severity.error": "エラー",
+  "diag.runtime_argument_out_of_range": "{0}: 引数 {1} は {2} 以上 {3} 以下で指定してください（指定値: {4}）。",
+  "diag.savestate_older_version": "このセーブステート（.hss 形式 {0}）は古い Hypera で作成されたため読み込めません（このバージョンが読める形式は {1} です）。",
   "diag.compile_failed": "{0} 件のエラーによりコンパイルに失敗しました。最初のエラー: {1}",
   "diag.compile_failed_count": "{0} 件の診断によりコンパイルに失敗しました。",
   "diag.ERA1001": "対応する '{' がない行連結の閉じ括弧 '}' です。",

@@ -374,6 +374,7 @@ public static class BuiltinMethodCatalog
             M(BuiltinMethodKind.BITMAP_CACHE_ENABLE, VariableValueKind.Int, Ov([I], opt: 0)),
             M(BuiltinMethodKind.HOTKEY_STATE, VariableValueKind.Int, Ov([I, I], opt: 1)),
             M(BuiltinMethodKind.HOTKEY_STATE_INIT, VariableValueKind.Int, Ov([I], opt: 0)),
+            M(BuiltinMethodKind.HPR_AUDIO_STATE, VariableValueKind.Int, Ov([I])),
 
             // XML (18)
             M(BuiltinMethodKind.XML_DOCUMENT, VariableValueKind.Int, Ov([A, S])),

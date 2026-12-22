@@ -32,13 +32,7 @@ public sealed class UnimplementedOpCodeTests
     }
 
     [Theory]
-    [InlineData(OpCode.BuiltinInstruction, (int)BuiltinInstructionKind.HPR_OVERLAY)]
-    [InlineData(OpCode.BuiltinInstruction, (int)BuiltinInstructionKind.HPR_TEXT_OUTLINE)]
-    [InlineData(OpCode.BuiltinInstruction, (int)BuiltinInstructionKind.HPR_TEXT_BGCOLOR)]
-    [InlineData(OpCode.BuiltinInstruction, (int)BuiltinInstructionKind.HPR_LAYER_TRANSFORM)]
-    [InlineData(OpCode.BuiltinInstruction, (int)BuiltinInstructionKind.HPR_AUDIO_FADE)]
     [InlineData(OpCode.BuiltinCallInt, (int)BuiltinMethodKind.HPR_HASINSTR)]
-    [InlineData(OpCode.BuiltinCallInt, (int)BuiltinMethodKind.HPR_AUDIO_STATE)]
     public void Run_ReservedBuiltin_FaultsWithNotSupported(OpCode op, int kind)
     {
         var module = new BytecodeModule
