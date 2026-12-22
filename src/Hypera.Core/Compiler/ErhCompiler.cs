@@ -149,7 +149,7 @@ public sealed partial class ErhCompiler
             return;
         }
 
-        var remaining = new Queue<PendingDimDeclaration>(_pendingGlobalDims);
+        var remaining = new Queue<PendingDimDeclaration>(InResolvableOrder(_pendingGlobalDims));
         _pendingGlobalDims.Clear();
 
         while (remaining.Count > 0)
@@ -218,6 +218,95 @@ public sealed partial class ErhCompiler
             }
         }
     }
+
+    /// <summary>
+    /// The passes below retry every declaration that is still waiting, so a long chain of constants that each
+    /// use a later one would take quadratic time. For such a chain the order in which the passes would succeed is
+    /// computed ahead; anything shorter keeps its order, which decides the variable slots.
+    /// </summary>
+    private IEnumerable<PendingDimDeclaration> InResolvableOrder(List<PendingDimDeclaration> items)
+    {
+        var byName = new Dictionary<string, int>(
+            _symbols.Options.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var names = new int[items.Count];
+        for (int i = 0; i < items.Count; i++)
+        {
+            names[i] = -1;
+            ImmutableArray<ErbToken> tokens = items[i].UnexpandedTokens;
+            for (int t = 0; t < tokens.Length; t++)
+            {
+                if (tokens[t] is { Kind: ErbTokenKind.Identifier, Text: { } text } && !IsDimKeyword(text))
+                {
+                    byName.TryAdd(text, i);
+                    names[i] = t;
+                    break;
+                }
+            }
+        }
+
+        IEnumerable<int> Uses(int item)
+        {
+            ImmutableArray<ErbToken> tokens = items[item].UnexpandedTokens;
+            for (int t = names[item] + 1; t < tokens.Length; t++)
+            {
+                if (tokens[t] is { Kind: ErbTokenKind.Identifier, Text: { } text }
+                    && byName.TryGetValue(text, out int used)
+                    && used != item)
+                {
+                    yield return used;
+                }
+            }
+        }
+
+        // pass[i]: 0 not visited, -1 being visited, otherwise the pass that would declare it.
+        var pass = new int[items.Count];
+        var path = new Stack<(int Item, IEnumerator<int> Uses, int Pass)>();
+        int last = 0;
+        for (int root = 0; root < items.Count; root++)
+        {
+            if (pass[root] != 0)
+            {
+                continue;
+            }
+
+            pass[root] = -1;
+            path.Push((root, Uses(root).GetEnumerator(), 1));
+            while (path.Count > 0)
+            {
+                (int item, IEnumerator<int> uses, int needed) = path.Pop();
+                if (!uses.MoveNext())
+                {
+                    pass[item] = needed;
+                    last = Math.Max(last, needed);
+                    if (path.Count > 0)
+                    {
+                        (int parent, IEnumerator<int> rest, int parentPass) = path.Pop();
+                        path.Push((parent, rest, Math.Max(parentPass, needed + (item < parent ? 0 : 1))));
+                    }
+
+                    continue;
+                }
+
+                int used = uses.Current;
+                if (pass[used] > 0)
+                {
+                    needed = Math.Max(needed, pass[used] + (used < item ? 0 : 1));
+                }
+
+                path.Push((item, uses, needed));
+                if (pass[used] == 0)
+                {
+                    pass[used] = -1;
+                    path.Push((used, Uses(used).GetEnumerator(), 1));
+                }
+            }
+        }
+
+        return last <= 64 ? items : items.Index().OrderBy(p => pass[p.Index]).Select(p => p.Item);
+    }
+
+    private static bool IsDimKeyword(string text) =>
+        text.ToUpperInvariant() is "CONST" or "REF" or "DYNAMIC" or "STATIC" or "GLOBAL" or "SAVEDATA" or "CHARADATA";
 
     public ResolvedVariable? ParsePrivateDimDeclaration(
         PreprocessedLine line,

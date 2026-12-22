@@ -43,6 +43,7 @@ public static class CompileLimits
 internal class LineLimitException : Exception;
 
 internal sealed class NestingTooDeepException : LineLimitException;
+internal sealed class TooManyRegistersException : LineLimitException;
 
 internal sealed class TooManyTokensException : LineLimitException;
 

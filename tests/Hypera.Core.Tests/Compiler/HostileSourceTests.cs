@@ -112,6 +112,19 @@ public sealed class HostileSourceTests
         () => Run("SS '= \"{\" + \"ABS(\" * 3000 + \"1\" + \")\" * 3000 + \"}\"\nSSS = %STRFORM(SS)%")));
 
     [Fact]
+    public void CallWithMoreArgumentsThanRegisters_IsAnError() =>
+        Assert.Equal("ERA1128", Problems(Title("CALL F" + Repeat(", 1", 70_000), rest: "@F\n"))[0].Code);
+
+    [Fact]
+    public void LongChainOfConstantsUsingLaterOnes_Resolves()
+    {
+        string header = string.Concat(Enumerable.Range(0, ChainParts).Select(i => $"#DIM CONST N{i} = N{i + 1} + 1\n"))
+            + $"#DIM CONST N{ChainParts} = 0\n";
+
+        Assert.Equal(ChainParts, CompilerTestHarness.CompileAndRun("@MAIN\nR = N0\n", erhSource: header).GetInt("R", 0));
+    }
+
+    [Fact]
     public void RefInAHeader_IsAnErrorOnItsLine()
     {
         Diagnostic problem = Problems(("#DIMS REF P3, ,\n", "@SYSTEM_TITLE\nCALL F\n@F\nP3:3 += 58\n"))[0];

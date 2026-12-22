@@ -269,7 +269,7 @@ public sealed partial class ErbProjectCompiler
             bool deferNonForce = _options.ReduceArgumentOnLoad == ReduceArgumentOnLoadFlag.NO;
             if (!trapAny && !deferNonForce)
             {
-                CompileStatementCore(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out _);
+                CompileStatementWithinLimits(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out _);
                 return;
             }
 
@@ -284,7 +284,7 @@ public sealed partial class ErbProjectCompiler
             int catchDepth = _catchStack.Count;
             int noSkipDepth = _noSkipSavedRegStack.Count;
 
-            CompileStatementCore(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out bool isDeferrableStatement);
+            CompileStatementWithinLimits(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out bool isDeferrableStatement);
 
             if (_diagnostics.ErrorCount > prevErrCount && (trapAny || isDeferrableStatement))
             {
@@ -305,6 +305,34 @@ public sealed partial class ErbProjectCompiler
                 _emitter.EmitBuiltinInstruction(
                     BuiltinInstructionKind.THROW,
                     [new StrLiteralExpr(firstErr, lineSpan)]);
+            }
+        }
+
+        private void CompileStatementWithinLimits(
+            ref int index,
+            PreprocessedLine line,
+            ReadOnlySpan<char> trimmed,
+            int leadSkip,
+            int col1Based,
+            SourceSpan lineSpan,
+            out bool isDeferrableStatement)
+        {
+            isDeferrableStatement = false;
+            int start = index;
+            try
+            {
+                CompileStatementCore(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out isDeferrableStatement);
+            }
+            catch (TooManyRegistersException)
+            {
+                _diagnostics.ReportError(
+                    "ERA1128",
+                    $"This statement needs more than {ushort.MaxValue} registers; pass fewer arguments.",
+                    lineSpan,
+                    line.FilePath,
+                    line.RawLineText,
+                    [ushort.MaxValue.ToString()]);
+                index = Math.Max(index, start + 1);
             }
         }
 
