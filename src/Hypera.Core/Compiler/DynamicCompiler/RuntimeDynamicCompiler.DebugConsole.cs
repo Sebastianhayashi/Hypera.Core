@@ -25,6 +25,7 @@ public sealed partial class RuntimeDynamicCompiler
             return string.Empty;
         }
 
+        using EmueraEngine.EvaluationScope evaluation = engine.Evaluating();
         CallFrame? frame = activeFrame ?? (engine.CallStack.Count > 0 ? engine.CallStack[^1] : null);
         UserFunctionSymbol? fnSym = ResolveActiveFunctionSymbol(frame);
         string trimmed = commandLine.Trim();

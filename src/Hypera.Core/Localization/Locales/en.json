@@ -378,6 +378,7 @@
   "diag.ERA1938": "Argument {0} of '{1}' is passed by reference: the whole of '{2}' is passed and the index written here is ignored. To choose an element, pass its number in an INT argument of its own.",
   "diag.runtime.unknown_index_name": "Variable '{0}' has no index named '{1}' in this game.",
   "diag.runtime.extension_unbound": "No plugin serves the extension instruction '{0}'.",
+  "diag.runtime.flow_in_evaluation": "An evaluation from the console cannot change the flow of the game.",
   "diag.runtime.wait_in_synchronous_call": "'@{0}' waited for input, but a run-time string, GETMETH or the debug console needs its value at once.",
   "diag.runtime.body_omitted": "Function '@{0}' was not compiled because the game never calls it. Add #HPR_EXPORT under its header to keep it.",
   "diag.runtime.not_opened": "The game did not open '@{0}' to plugins. The game has to add #HPR_EXPORT under the header of that function.",
