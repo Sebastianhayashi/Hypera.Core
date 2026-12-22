@@ -323,7 +323,8 @@ internal sealed record CallFrameSaveState(
     string? ActiveStrForm,
     string[] NestedStrForms,
     FrameLocalSaveState[] LocalSlots,
-    int ArgumentCount = 0);
+    int ArgumentCount = 0,
+    string? PluginFingerprint = null);
 
 internal sealed record EventDispatchCursorSaveState(
     string EventName,

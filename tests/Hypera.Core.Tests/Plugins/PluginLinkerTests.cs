@@ -211,13 +211,15 @@ public sealed class PluginLinkerTests : IDisposable
         using HyperaGameHost same = Game(Script, Declaration, [alice]);
         using HyperaGameHost other = Game(Script, Declaration, [bob]);
         using HyperaGameHost none = Game(Script, Declaration);
+        using HyperaGameHost updated = Game(Script, Declaration, [_kit.Plugin(
+            "alice.ask", "@H(ARG, ARG:1)\n#DIM SEEN\nPRINTL new\nSEEN = ARG\nINPUT\n", ["ASK(INT a, INT b?)=H"])]);
 
         saved.Position = 0;
         Assert.True(same.Engine.ImportSaveState(saved).Succeeded);
         same.Engine.SubmitInput(new InputResponse(same.Engine.PendingInputRequest!.GenerationId, IntValue: 3));
         Assert.Equal(EngineStepStatus.Completed, same.Engine.Step(10_000));
         Assert.Contains("7 3 1\ndone\n", Output(same.Engine));
-        foreach (HyperaGameHost refused in new[] { other, none })
+        foreach (HyperaGameHost refused in new[] { other, none, updated })
         {
             saved.Position = 0;
             Assert.False(refused.Engine.ImportSaveState(saved).Succeeded);

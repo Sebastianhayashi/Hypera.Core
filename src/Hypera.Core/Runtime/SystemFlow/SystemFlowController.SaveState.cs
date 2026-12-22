@@ -277,7 +277,8 @@ internal static class SaveStateCallStackMapper
                 ActiveStrForm: activeStrForm,
                 NestedStrForms: nestedStrForms,
                 LocalSlots: localStates,
-                ArgumentCount: frame.ArgumentCount);
+                ArgumentCount: frame.ArgumentCount,
+                PluginFingerprint: frame.Owner?.Package.Fingerprint);
         }
 
         return result;
