@@ -1032,20 +1032,20 @@ ExtensionValueKind, StrRef, 4
 FunctionAttributes, None, 0
 FunctionAttributes, Exported, 1
 FunctionAttributes, BodyOmitted, 2
-TextDrawingMode,GRAPHICS,0
-TextDrawingMode,TEXTRENDERER,1
-TextDrawingMode,WINAPI,2
-ReduceArgumentOnLoadFlag,YES,0
-ReduceArgumentOnLoadFlag,ONCE,1
-ReduceArgumentOnLoadFlag,NO,2
-TextEditorType,SAKURA,0
-TextEditorType,TERAPAD,1
-TextEditorType,EMEDITOR,2
-TextEditorType,USER_SETTING,3
-UseLanguage,JAPANESE,0
-UseLanguage,KOREAN,1
-UseLanguage,CHINESE_HANS,2
-UseLanguage,CHINESE_HANT,3
+TextDrawingMode, GRAPHICS, 0
+TextDrawingMode, TEXTRENDERER, 1
+TextDrawingMode, WINAPI, 2
+ReduceArgumentOnLoadFlag, YES, 0
+ReduceArgumentOnLoadFlag, ONCE, 1
+ReduceArgumentOnLoadFlag, NO, 2
+TextEditorType, SAKURA, 0
+TextEditorType, TERAPAD, 1
+TextEditorType, EMEDITOR, 2
+TextEditorType, USER_SETTING, 3
+UseLanguage, JAPANESE, 0
+UseLanguage, KOREAN, 1
+UseLanguage, CHINESE_HANS, 2
+UseLanguage, CHINESE_HANT, 3
 BuiltinInstructionKind, HPR_OVERLAY, 309
 BuiltinInstructionKind, HPR_TEXT_OUTLINE, 310
 BuiltinInstructionKind, HPR_TEXT_BGCOLOR, 311
