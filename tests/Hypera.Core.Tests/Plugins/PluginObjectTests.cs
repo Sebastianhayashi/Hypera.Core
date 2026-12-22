@@ -252,6 +252,8 @@ public sealed class PluginObjectTests : IDisposable
             MAP_SET "cache", "who", "alice"
             XML_DOCUMENT 0, "<a>alice</a>"
             DT_CREATE "t"
+            DT_COLUMN_ADD "t", "word", "string"
+            DT_ROW_ADD "t", "word", "kept"
             HTML_PRINT "<img src='icon' srcb='icon'>"
             SETBGIMAGE icon, 3
             CBGSETSPRITE "icon", 1, 2, 3
@@ -260,7 +262,7 @@ public sealed class PluginObjectTests : IDisposable
             CBGSETBUTTONSPRITE 9, "icon", "icon", 0, 0, 7
             PRINT_IMG "icon"
         ELSE
-            PRINTFORML {GWIDTH(1)} {GGETCOLOR(1, 0, 0) == 0xFF0000AA} {SPRITEWIDTH("icon")} %MAP_GET("cache", "who")% %XML_TOSTR(0)% {DT_EXIST("t")}
+            PRINTFORML {GWIDTH(1)} {GGETCOLOR(1, 0, 0) == 0xFF0000AA} {SPRITEWIDTH("icon")} %MAP_GET("cache", "who")% %XML_TOSTR(0)% {DT_EXIST("t")} %DT_CELL_GETS("t", 0, "word")%
         ENDIF
         """;
 
@@ -282,7 +284,7 @@ public sealed class PluginObjectTests : IDisposable
         ACT_B 0
         """;
 
-    private const string Seen = "5 1 5 alice <a>alice</a> 1\n3 3 game <a>game</a> 1\n";
+    private const string Seen = "5 1 5 alice <a>alice</a> 1 kept\n3 3 game <a>game</a> 1\n";
 
     private static void Answer(EmueraEngine engine, long value)
     {
@@ -339,6 +341,11 @@ public sealed class PluginObjectTests : IDisposable
         string pictures = Pictures(engine);
         Assert.Contains($"{Alice}!icon:5", pictures);
         Assert.Contains("cbg g:5", pictures);
+        // The plugin's line and the game's second print of it.
+        ConsoleRenderPart[] images = [.. engine.ConsoleBuffer.PhysicalLines.SelectMany(l => l.Parts).Where(p => p.Kind == ConsolePartKind.Image)];
+        Assert.Equal(
+            [($"{Alice}!icon", $"{Alice}!icon"), ($"{Alice}!icon", $"{Alice}!icon")],
+            images.Select(p => (p.ImageSrc!, p.ImageSrcHover!)));
         Assert.DoesNotContain(":-", pictures);
         // PRINT_IMG is a display operation, which a save state does not keep, with or without plugins.
         Assert.Contains($"op {Alice}!icon:5", pictures);
