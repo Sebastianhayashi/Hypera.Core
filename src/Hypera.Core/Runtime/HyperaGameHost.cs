@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using Hypera.Audio;
 using Hypera.Bytecode;
 using Hypera.Compiler;
@@ -48,6 +49,9 @@ public sealed class SharedGamePackage
     public required GameData GameData { get; init; }
     public required SymbolTable SharedSymbols { get; init; }
     public bool LoadedFromPrebuiltBytecode { get; init; }
+
+    /// <summary>SHA-256 of the game's <c>.heb</c> bytes, as used by save states and replays.</summary>
+    public string GameFingerprint => Module.GameFingerprint;
 }
 
 /// <summary>
@@ -221,6 +225,9 @@ public sealed class HyperaGameHost : IDisposable
     public IWritableUserStorage? WritableStorage { get; }
     public bool LoadedFromPrebuiltBytecode { get; }
 
+    /// <inheritdoc cref="SharedGamePackage.GameFingerprint"/>
+    public string GameFingerprint => Module.GameFingerprint;
+
     /// <summary>
     /// Returns a reusable read-only <see cref="SharedGamePackage"/> wrapping this host's already-loaded
     /// <see cref="BytecodeModule"/>, <see cref="Config"/>, and <see cref="GameData"/> so replay playback
@@ -232,6 +239,9 @@ public sealed class HyperaGameHost : IDisposable
         SymbolTable symbols = _sharedSymbols ?? RuntimeDynamicCompiler.CreateSharedSymbolTable(
             Module,
             CompilerExternalContext.FromGameData(GameData, Module.CompilerOptions.IgnoreCase));
+
+        // The package may outlive this host and its file system, so the hash cannot stay lazy.
+        _ = Module.GameFingerprint;
         return new SharedGamePackage
         {
             Module = Module,
@@ -356,6 +366,11 @@ public sealed class HyperaGameHost : IDisposable
                 options?.BytecodeReadOptions,
                 verify: options?.BytecodeReadOptions?.VerifyBytecode ?? false,
                 cancellationToken: options?.CancellationToken ?? default);
+
+            // Hashed while the handle is open, because a loose .heb file can be rewritten under a running game.
+            fs.Position = 0;
+            string fingerprint = Convert.ToHexStringLower(SHA256.HashData(fs));
+            module.SetGameFingerprint(new Lazy<string>(fingerprint));
         }
 
         string parentDir = Path.GetDirectoryName(fullHeb) ?? Environment.CurrentDirectory;
@@ -423,6 +438,9 @@ public sealed class HyperaGameHost : IDisposable
             module = compilation.Module;
             symbols = RuntimeDynamicCompiler.CreateSharedSymbolTable(module, external);
         }
+
+        // Callers may dispose the file system as soon as this returns, so the hash cannot stay lazy.
+        _ = module.GameFingerprint;
 
         return new SharedGamePackage
         {
@@ -707,6 +725,10 @@ public sealed class HyperaGameHost : IDisposable
         return vfs is HepArchiveVfs { HasPrebuiltBytecode: true };
     }
 
+    /// <summary>
+    /// Returns <see langword="false"/> when the package has no embedded bytecode, or when that bytecode is too old
+    /// to read and the package has ERB source to compile instead. Every other failure throws.
+    /// </summary>
     internal static bool TryLoadPrebuiltBytecode(
         IVirtualFileSystem vfs,
         out BytecodeModule? module,
@@ -714,6 +736,35 @@ public sealed class HyperaGameHost : IDisposable
         Action<string, long, long>? deserializeProgress = null,
         CancellationToken cancellationToken = default,
         BytecodeReadOptions? bytecodeReadOptions = null)
+    {
+        try
+        {
+            return TryReadPrebuiltBytecode(
+                vfs, out module, decompressProgress, deserializeProgress, cancellationToken, bytecodeReadOptions);
+        }
+        catch (InvalidDataException ex) when (
+            ex.InnerException is BytecodeCompatibilityException { Reason: BytecodeIncompatibility.VersionTooOld }
+            && HasScriptSources(vfs))
+        {
+            module = null;
+            return false;
+        }
+    }
+
+    private static bool HasScriptSources(IVirtualFileSystem vfs)
+    {
+        var preprocessor = new ErbPreprocessor(CompilerOptions.Default);
+        return (vfs.DirectoryExists("ERB") && !preprocessor.DiscoverScriptFiles(vfs, "ERB", ".ERB").IsEmpty)
+            || !preprocessor.DiscoverScriptFiles(vfs, "", ".ERB").IsEmpty;
+    }
+
+    private static bool TryReadPrebuiltBytecode(
+        IVirtualFileSystem vfs,
+        out BytecodeModule? module,
+        Action<string, long, long>? decompressProgress,
+        Action<string, long, long>? deserializeProgress,
+        CancellationToken cancellationToken,
+        BytecodeReadOptions? bytecodeReadOptions)
     {
         module = null;
 
@@ -768,12 +819,20 @@ public sealed class HyperaGameHost : IDisposable
                 byteProgress: null,
                 cancellationToken: cancellationToken);
             decompressProgress?.Invoke(displayName, entryStream.DeclaredUncompressedBytes, entryStream.DeclaredUncompressedBytes);
-            return BytecodeSerializer.Deserialize(
+            BytecodeModule loaded = BytecodeSerializer.Deserialize(
                 entryStream,
                 bytecodeReadOptions,
                 verify: verify,
                 byteProgress: deserializeProgress is null ? null : (read, total) => deserializeProgress(displayName, read, total),
                 cancellationToken: cancellationToken);
+
+            // The archive keeps its file open, so the same bytes can be read again when a save first needs them.
+            loaded.SetGameFingerprint(new Lazy<string>(() =>
+            {
+                using Stream entry = hepVfs.OpenEntryStream(entryPath, byteProgress: null, cancellationToken: default);
+                return Convert.ToHexStringLower(SHA256.HashData(entry));
+            }));
+            return loaded;
         }
 
         using Stream s = vfs.OpenRead(entryPath);
@@ -786,12 +845,17 @@ public sealed class HyperaGameHost : IDisposable
             decompressProgress?.Invoke(displayName, s.Length, s.Length);
         }
 
-        return BytecodeSerializer.Deserialize(
+        BytecodeModule module = BytecodeSerializer.Deserialize(
             s,
             bytecodeReadOptions,
             verify: verify,
             byteProgress: deserializeProgress is null ? null : (read, total) => deserializeProgress(displayName, read, total),
             cancellationToken: cancellationToken);
+
+        // A loose file can change under a running game, so this one is hashed at once.
+        using Stream bytes = vfs.OpenRead(entryPath);
+        module.SetGameFingerprint(new Lazy<string>(Convert.ToHexStringLower(SHA256.HashData(bytes))));
+        return module;
     }
 
     private static bool TryResolveHepArchiveForEntry(IVirtualFileSystem vfs, string entryPath, out HepArchiveVfs? hepVfs)

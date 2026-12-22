@@ -884,6 +884,9 @@ public sealed partial class SymbolTable
         return rv;
     }
 
+    /// <summary>Lets a variable of a loaded module take the place of a built-in with the same name.</summary>
+    internal void ReplaceBuiltinVariable(ResolvedVariable variable) => _globalVariables[variable.Name] = variable;
+
     private void BindFunctionPrivateStatics(UserFunctionSymbol fn)
     {
         foreach (ResolvedVariable priv in fn.PrivateVariables.Values)
