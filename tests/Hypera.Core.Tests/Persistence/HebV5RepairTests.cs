@@ -365,6 +365,22 @@ public sealed class HebV5RepairTests : IDisposable
     }
 
     [Fact]
+    public void AParameterThatTheOptimiserDrops_KeepsItsKindAndDefault()
+    {
+        BytecodeModule module = Compile(
+            "@SYSTEM_TITLE\n#DIM V\nCALL F(, , , V)\nQUIT\n@F(ARG:1 = 7, ARGS:1 = \"text\", X = 3, R)\n#DIM DYNAMIC X\n#DIM REF R\nPRINTL a\n",
+            options: CompilerOptions.Default with { OptimizationProfile = BytecodeOptimizationProfile.Release });
+        ImmutableArray<FunctionParameterDescriptor> compiled = module.Functions.Single(static f => f.Name == "F").Parameters;
+
+        Assert.Equal([-1, -1], compiled.Take(2).Select(static p => p.RegisterOrSlotIndex));
+        Assert.Equal(compiled.ToArray(), Reload(module).Functions.Single(static f => f.Name == "F").Parameters.ToArray());
+        Assert.Equal((VariableValueKind.Int, 7L), (compiled[0].ValueKind, compiled[0].DefaultIntValue));
+        Assert.Equal((VariableValueKind.Str, "text"), (compiled[1].ValueKind, compiled[1].DefaultStrValue));
+        Assert.True(compiled[3].IsByRef);
+        Assert.True(compiled[3].RegisterOrSlotIndex >= 0);
+    }
+
+    [Fact]
     public void ASampleIsNotAddedForAGameThatFaults()
     {
         string game = Folder("faulty", "@SYSTEM_TITLE\nTHROW broken\n");

@@ -108,7 +108,7 @@ public sealed class HyperaGameLoadOptions
     /// </summary>
     public ISharpPluginHost? SharpPluginHost { get; init; }
 
-    /// <summary>What scripts read through <c>HPR_ENV_HOST</c> and <c>HPR_ENV_PLUGINS</c>.</summary>
+    /// <summary>What scripts read through <c>HPR_ENV_HOST</c>, <c>HPR_ENV_PLUGINS</c> and <c>HPR_ENV_NETWORK</c>.</summary>
     public HyperaEnvironment? HostEnvironment { get; init; }
 
     /// <summary>

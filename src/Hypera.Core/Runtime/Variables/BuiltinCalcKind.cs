@@ -32,4 +32,5 @@ internal enum BuiltinCalcKind : byte
     GameBaseNoItem,
     EnvHost,
     EnvPlugins,
+    EnvNetwork,
 }

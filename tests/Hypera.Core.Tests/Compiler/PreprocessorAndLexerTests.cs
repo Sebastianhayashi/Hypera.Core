@@ -14,7 +14,7 @@ public sealed class PreprocessorAndLexerTests
         Assert.Equal(312, BuiltinInstructionCatalog.All.Length);
         Assert.False(BuiltinInstructionCatalog.TryGet("SET", ignoreCase: true, allowScopedVarInstructions: true, out _));
         Assert.Equal(291, BuiltinMethodCatalog.All.Length);
-        Assert.Equal(170, BuiltinVariableCatalog.All.Length);
+        Assert.Equal(171, BuiltinVariableCatalog.All.Length);
         Assert.Equal(
             BuiltinVariableCatalog.All.Length,
             BuiltinVariableCatalog.All.Select(static s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
