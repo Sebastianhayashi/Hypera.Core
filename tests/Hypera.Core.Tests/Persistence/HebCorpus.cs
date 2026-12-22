@@ -27,6 +27,9 @@ namespace Hypera.Tests.Persistence;
 internal static class HebCorpus
 {
     private const string Package = "game.hep";
+
+    // Compiler options of a test game that emuera.config cannot set, as --compiler-options-json takes them.
+    private const string CompilerOptionsFile = "compiler-options.json";
     private const string Inputs = "inputs.txt";
     private const string Expected = "expected.txt";
     private const string Replay = "replay.hrep";
@@ -55,7 +58,7 @@ internal static class HebCorpus
         Recording fromFolder;
         using (var folder = new PhysicalDirectoryVfs(gameDirectory))
         {
-            fromFolder = Record(folder, inputs);
+            fromFolder = Record(folder, inputs, Options(folder));
         }
 
         if (fromFolder.Output.Contains($"\n[{EngineStepStatus.Faulted}]\n", StringComparison.Ordinal))
@@ -179,6 +182,11 @@ internal static class HebCorpus
     {
         using var vfs = new PhysicalDirectoryVfs(gameDirectory);
         ConfigLoadResult config = ConfigLoader.Default.Load(vfs);
+        if (Options(vfs) is { } options)
+        {
+            config = config with { CompilerOptions = options };
+        }
+
         GameData data = CsvGameDataLoader.Default.Load(vfs, config.CompilerOptions);
         CompilerExternalContext external = CompilerExternalContext.FromGameData(data, config.CompilerOptions.IgnoreCase);
         BytecodeModule module = new ErbProjectCompiler(config.CompilerOptions, external, config, data)
@@ -207,12 +215,17 @@ internal static class HebCorpus
             extraEntries: shipped.Entries);
     }
 
-    private static HyperaGameHost Load(IVirtualFileSystem vfs, IWritableUserStorage storage)
+    private static CompilerOptions? Options(IVirtualFileSystem vfs) => vfs.FileExists(CompilerOptionsFile)
+        ? CompilerOptionsOverride.FromJson(vfs.ReadAllText(CompilerOptionsFile))!.ApplyTo(ConfigLoader.Default.Load(vfs).CompilerOptions)
+        : null;
+
+    private static HyperaGameHost Load(IVirtualFileSystem vfs, IWritableUserStorage storage, CompilerOptions? options = null)
     {
         PluginCatalog plugins = PluginCatalog.Scan([PluginSource.FromPackage(vfs)]);
         return HyperaGameHost.LoadFromVfs(vfs, options: new HyperaGameLoadOptions
         {
             AutoStartSystemFlow = false,
+            CompilerOptionsOverride = options,
             RandomSeed = 1,
             WritableStorage = storage,
             Plugins = [.. plugins.Plugins.Select(static p => p.Package)],
@@ -259,10 +272,10 @@ internal static class HebCorpus
     private static string Printed(EmueraEngine engine) =>
         string.Join('\n', engine.ConsoleBuffer.GetAllPlainTextLines()) + $"\n[{engine.Status}]\n" + engine.FaultException?.Message;
 
-    private static Recording Record(IVirtualFileSystem vfs, string[] inputs)
+    private static Recording Record(IVirtualFileSystem vfs, string[] inputs, CompilerOptions? options = null)
     {
         var storage = new InMemoryWritableStorage();
-        using HyperaGameHost host = Load(vfs, storage);
+        using HyperaGameHost host = Load(vfs, storage, options);
         EmueraEngine engine = host.Engine;
         using var recorder = new ReplayRecorder(engine);
         engine.StartSystemFlow();

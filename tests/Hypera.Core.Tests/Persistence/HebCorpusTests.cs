@@ -1,3 +1,6 @@
+using Hypera.Bytecode;
+using Hypera.Persistence;
+using Hypera.VirtualFs;
 using Xunit;
 using System.Runtime.CompilerServices;
 
@@ -32,6 +35,62 @@ public sealed class HebCorpusTests
             Directory.Delete(corpus, recursive: true);
         }
     }
+
+    /// <summary>
+    /// What the samples do not execute, a later engine can change without a test noticing. A new instruction of the
+    /// bytecode therefore needs a test game that uses it.
+    /// </summary>
+    [Fact]
+    public void TheTestGamesUseEveryInstructionOfTheBytecodeThatCanBePublished()
+    {
+        var used = new HashSet<OpCode>();
+        string work = Directory.CreateTempSubdirectory("hypera_opcodes_").FullName;
+        try
+        {
+            foreach (string game in Directory.EnumerateDirectories(GamesDirectory()))
+            {
+                string package = Path.Combine(work, Path.GetFileName(game) + ".hep");
+                HebCorpus.Pack(game, package);
+                using var archive = new HepArchiveVfs(package);
+                used.UnionWith(BytecodeSerializer.Deserialize(archive.ReadAllBytes("game.heb").AsSpan())
+                    .Instructions.Select(static i => i.Op));
+            }
+        }
+        finally
+        {
+            Directory.Delete(work, recursive: true);
+        }
+
+        Assert.Equal(string.Join(" ", NotUsed), string.Join(" ", Enum.GetValues<OpCode>().Where(op => !used.Contains(op))));
+    }
+
+    // No script that the compiler was found to translate into these.
+    private static readonly OpCode[] NotUsed =
+    [
+        OpCode.Nop,
+        OpCode.Halt,
+        OpCode.MoveStr,
+        OpCode.StrFormAppendFormatted,
+        OpCode.StoreCharaInt1DImm,
+        OpCode.BindRefSlot,
+        OpCode.CallSharpPlugin,
+        OpCode.YieldFrame,
+        OpCode.GraphicsCreate,
+        OpCode.GraphicsDispose,
+        OpCode.GraphicsClear,
+        OpCode.GraphicsDrawSprite,
+        OpCode.GraphicsDrawText,
+        OpCode.GraphicsDrawRect,
+        OpCode.GraphicsCompose,
+        OpCode.SpriteCreate,
+        OpCode.SpriteDispose,
+        OpCode.CbgSetGraphics,
+        OpCode.CbgSetButtonMap,
+        OpCode.CbgSetSprite,
+        OpCode.CbgClear,
+        OpCode.DynamicEvalExprInt,
+        OpCode.DynamicEvalExprStr,
+    ];
 
     public static TheoryData<string> Games() =>
         new(Directory.EnumerateDirectories(GamesDirectory()).Select(static d => Path.GetFileName(d)).Order(StringComparer.Ordinal));
