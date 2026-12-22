@@ -166,12 +166,12 @@ public sealed class HebV5FormatTests : IDisposable
         BytecodeModule plain = Compile(options: CompilerOptions.Default with { CompactInstructions = compact });
         var verified = new BytecodeReadOptions { VerifyBytecode = true };
         ImmutableArray<Instruction> instructions = plain.Instructions.SetItem(0, plain.Instructions[0] with { Op = (OpCode)60_000 });
-        byte[] unknownOp = BytecodeSerializer.Serialize(Copy(plain, instructions: instructions));
+        byte[] unknownOp = BytecodeSerializer.SerializeUnchecked(Copy(plain, instructions: instructions));
         var opcodeOnly = Assert.Throws<InvalidDataException>(() => BytecodeSerializer.Deserialize(unknownOp.AsSpan(), verified));
         Assert.Null(opcodeOnly.InnerException);
 
         BytecodeCompatibilityException feature = Refusal(
-            BytecodeSerializer.Serialize(Copy(plain, features: ["time-travel"], instructions: instructions)),
+            BytecodeSerializer.SerializeUnchecked(Copy(plain, features: ["time-travel"], instructions: instructions)),
             verified);
         Assert.Equal((BytecodeIncompatibility.MissingFeature, "time-travel"), (feature.Reason, feature.Name));
 

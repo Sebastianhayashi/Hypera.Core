@@ -71,19 +71,22 @@ public sealed partial class RuntimeDynamicCompiler
                     DefaultIntValues = g.DefaultIntValues.IsDefault ? [] : g.DefaultIntValues,
                     DefaultStrValues = g.DefaultStrValues.IsDefault ? [] : g.DefaultStrValues,
                 };
-                if (exists)
-                {
-                    st.ReplaceBuiltinVariable(rv);
-                }
-                else
+                if (!exists)
                 {
                     st.TryAddGlobalUserVariable(rv, default, null, dummyDiag);
+                }
+
+                // A variable that the game declared keeps its name, whatever this engine has added under it since.
+                if (g.IsGameDefined)
+                {
+                    st.RestoreGameVariable(rv);
                 }
 
                 rv.SlotId = g.SlotId;
             }
         }
 
+        RestoreMacros(st, module);
         st.LazyFunctionHydrator = name =>
         {
             if (module.TryGetFunctionByName(name, out FunctionDescriptor? fd) && fd is not null)
@@ -95,6 +98,21 @@ public sealed partial class RuntimeDynamicCompiler
         };
 
         return st;
+    }
+
+    private static void RestoreMacros(SymbolTable table, BytecodeModule module)
+    {
+        var lexer = new ErbLexer(module.CompilerOptions, isDebugMode: true);
+        var ignored = new DiagnosticBag();
+        for (int i = 0; i < module.DefinedMacros.Length && i < module.DefinedMacroBodies.Length; i++)
+        {
+            string body = module.DefinedMacroBodies[i];
+            table.RestoreMacro(new DefineMacroSymbol(
+                module.DefinedMacros[i],
+                lexer.Tokenize(body, 0, "<macro>", 1, 1, ignored, LexModeFlags.AllowAssignment | LexModeFlags.DisableMacroExpansion),
+                default,
+                body));
+        }
     }
 
     /// <summary>The compiler that sees the names of one plugin and, behind them, the game's.</summary>
@@ -142,10 +160,17 @@ public sealed partial class RuntimeDynamicCompiler
                     DefaultStrValues = g.DefaultStrValues.IsDefault ? [] : g.DefaultStrValues,
                 };
                 table.TryAddGlobalUserVariable(variable, default, null, diagnostics);
+                if (g.IsGameDefined)
+                {
+                    table.RestoreGameVariable(variable);
+                }
+
                 variable.SlotId = slotId;
             }
         }
 
+        // The plugin's own macros only. A macro of the game would change what the plugin's text means.
+        RestoreMacros(table, owner.Package.Module);
         table.LazyFunctionHydrator = name =>
         {
             if (!owner.Functions.TryGetValue(name, out int functionId))

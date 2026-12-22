@@ -89,7 +89,7 @@ public sealed class PersistenceSerializerTests
             SourceMap = sourceMapBuilder.Build(),
         };
 
-        byte[] bytes = BytecodeSerializer.Serialize(original);
+        byte[] bytes = BytecodeSerializer.SerializeUnchecked(original);
         BytecodeModule loaded = BytecodeSerializer.Deserialize(bytes);
 
         Assert.True(loaded.Header.IsValid);

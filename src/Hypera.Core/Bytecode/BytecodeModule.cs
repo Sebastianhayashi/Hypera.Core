@@ -152,18 +152,11 @@ public sealed record VariableSlotDescriptor(
     bool IsGlobal = false,
     bool IsConst = false,
     ImmutableArray<long> DefaultIntValues = default,
-    ImmutableArray<string> DefaultStrValues = default)
+    ImmutableArray<string> DefaultStrValues = default,
+    bool IsGameDefined = false)
 {
     /// <summary>Set by the linker for a plugin's variable; <see langword="null"/> for the game's and the engine's.</summary>
     internal Plugins.PluginUnit? Owner { get; init; }
-
-    /// <summary>
-    /// Whether the game declared this variable itself, as opposed to it being one of the engine's built-ins.
-    /// Decided by scope and never by name, so that a built-in added later does not take over an old game's
-    /// variable. <c>#DIM CONST</c> shares its scope with built-in constants and is told apart by its initializer.
-    /// </summary>
-    internal bool IsGameDefined => Scope is VariableScopeKind.GlobalDim or VariableScopeKind.GlobalDimSavedata or VariableScopeKind.CharacterDim
-        || (Scope == VariableScopeKind.Constant && !(DefaultIntValues.IsDefaultOrEmpty && DefaultStrValues.IsDefaultOrEmpty));
 }
 
 /// <summary>
@@ -282,6 +275,12 @@ public sealed class BytecodeModule
     public ImmutableArray<EventFunctionGroup> EventGroups { get; init; } = [];
     public ImmutableArray<VariableSlotDescriptor> StaticVariables { get; init; } = [];
     public ImmutableArray<string> DefinedMacros { get; init; } = [];
+
+    /// <summary>
+    /// Replacement text of every <c>#DEFINE</c>, in the order of <see cref="DefinedMacros"/>. Text that a game
+    /// reads while it runs (<c>STRFORM</c>, <c>GETVAR</c>, ...) expands macros with it.
+    /// </summary>
+    public ImmutableArray<string> DefinedMacroBodies { get; init; } = [];
     public ImmutableArray<ExtensionImport> ExtensionImports { get; init; } = [];
     public ImmutableArray<string> RequiredFeatures { get; init; } = [];
     public SourceMap SourceMap { get; init; } = SourceMap.Empty;

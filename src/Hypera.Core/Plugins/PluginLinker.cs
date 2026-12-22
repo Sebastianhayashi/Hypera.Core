@@ -142,6 +142,7 @@ public static class PluginLinker
             EventGroups = game.EventGroups,
             StaticVariables = [.. game.StaticVariables, .. variables],
             DefinedMacros = game.DefinedMacros,
+            DefinedMacroBodies = game.DefinedMacroBodies,
             ExtensionImports = game.ExtensionImports,
             RequiredFeatures = game.RequiredFeatures,
             SourceMap = game.SourceMap,

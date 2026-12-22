@@ -150,13 +150,17 @@ public static partial class BytecodeSerializer
             cancellationToken.ThrowIfCancellationRequested();
             ReadExactlyOrThrowInvalidData(input, header, truncated);
             string tag = Encoding.Latin1.GetString(header[..4]);
-            bool required = (BinaryPrimitives.ReadUInt16LittleEndian(header[4..]) & SectionRequired) != 0;
+            ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(header[4..]);
+            bool required = (flags & SectionRequired) != 0;
             ushort version = BinaryPrimitives.ReadUInt16LittleEndian(header[6..]);
             ulong length = BinaryPrimitives.ReadUInt64LittleEndian(header[8..]);
 
-            if (version != SectionVersion || tag is not (FeatureTag or ImportTag or AttributeTag))
+            bool known = tag is FeatureTag or ImportTag or AttributeTag;
+            if (!known || version != SectionVersion || flags != SectionRequired)
             {
-                if (required)
+                // A file cannot run without its features and imports, and none of the three may carry flags that
+                // nobody knows: those in any other form are refused, whatever their required bit says.
+                if (required || tag is FeatureTag or ImportTag || (tag == AttributeTag && version == SectionVersion))
                 {
                     unknownRequired ??= tag;
                 }

@@ -50,6 +50,12 @@ public sealed record BuiltinMethodSpec(
     ImmutableArray<MethodOverloadSpec> Overloads,
     bool CanConstantFold = false);
 
+public static class BuiltinMethodBaseline
+{
+    /// <summary>Whether the method was added after HEB v5 was finalised, so that no older game can have meant it.</summary>
+    public static bool IsNewer(BuiltinMethodKind kind) => (int)kind is > 310 and < 1000 or > 1002;
+}
+
 /// <summary>
 /// Authoritative catalog of all 270 Emuera built-in expression methods and their overload signatures.
 /// </summary>

@@ -371,6 +371,15 @@ public sealed partial class SymbolTable
     public ImmutableArray<ErbToken>? TryGetMacroTokens(string name) =>
         _macros.TryGetValue(name, out DefineMacroSymbol? sym) ? sym.ReplacementTokens : null;
 
+    /// <summary>
+    /// Puts back a macro of a loaded module. It was accepted when the game was compiled, so no rule of this engine
+    /// about names applies to it.
+    /// </summary>
+    internal void RestoreMacro(DefineMacroSymbol macro) => _macros[macro.Name] = macro;
+
+    /// <summary>Puts back a variable that the game of a loaded module declared, whatever else has its name now.</summary>
+    internal void RestoreGameVariable(ResolvedVariable variable) => _globalVariables[variable.Name] = variable;
+
     private void FlushDataDiagnostics(DiagnosticBag diagnostics)
     {
         if (_dataDiagnosticsFlushed || _external.DataDiagnostics.IsDefaultOrEmpty)
@@ -902,6 +911,7 @@ public sealed partial class SymbolTable
                 IsReadOnly = spec.IsReadOnly,
                 AssociatedCsvNameTable = spec.AssociatedCsvNameTable,
                 IsSetByGame = _external.IsPluginUnit,
+                IsEngineBuiltin = true,
             };
 
             _staticVariables.Add(resolved);
@@ -933,13 +943,11 @@ public sealed partial class SymbolTable
             Scope = VariableScopeKind.FunctionStatic,
             ArrayRank = 1,
             Dimensions = [Math.Max(1, size)],
+            IsEngineBuiltin = true,
         };
         _staticVariables.Add(rv);
         return rv;
     }
-
-    /// <summary>Lets a variable of a loaded module take the place of a built-in with the same name.</summary>
-    internal void ReplaceBuiltinVariable(ResolvedVariable variable) => _globalVariables[variable.Name] = variable;
 
     private void BindFunctionPrivateStatics(UserFunctionSymbol fn)
     {

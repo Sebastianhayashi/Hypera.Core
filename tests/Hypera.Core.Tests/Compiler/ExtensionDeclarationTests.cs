@@ -553,6 +553,7 @@ public sealed class ExtensionDeclarationTests
     [Theory]
     [InlineData("#DIM CONST X = SCREEN_ALPHA()")]
     [InlineData("#DIM CONST X = HPR_ENV_PLUGINS")]
+    [InlineData("#DIM CONST X = HPR_ENV_NETWORK")]
     [InlineData("#DIMS CONST X = HPR_ENV_HOST")]
     [InlineData("#DIM CONST X = HPR_HASINSTR(\"PRINTL\")")]
     public void RunTimeValues_AreNotConstants(string erh)
@@ -564,16 +565,16 @@ public sealed class ExtensionDeclarationTests
     public void Environment_IsReadWhenTheGameRuns()
     {
         CompilationResult compiled = CompileClean(
-            "@MAIN\nPRINTFORML [%HPR_ENV_HOST%] {HPR_ENV_PLUGINS} {HPR_HASINSTR(\"PRINTL\")}{HPR_HASINSTR(\"strlens\")}{HPR_HASINSTR(\"SCREEN_ALPHA\")}{HPR_HASINSTR(\"NOPE\")}\nRETURN\n");
+            "@MAIN\nPRINTFORML [%HPR_ENV_HOST%] {HPR_ENV_PLUGINS}{HPR_ENV_NETWORK} {HPR_HASINSTR(\"PRINTL\")}{HPR_HASINSTR(\"strlens\")}{HPR_HASINSTR(\"SCREEN_ALPHA\")}{HPR_HASINSTR(\"NOPE\")}\nRETURN\n");
 
-        Assert.Contains("[] 0 1100", Output(Run(compiled).Engine));
-        Assert.Contains("[server] 1 1100", Output(Run(compiled, new HyperaEnvironment("server", PluginsAllowed: true)).Engine));
+        Assert.Contains("[] 00 1100", Output(Run(compiled).Engine));
+        Assert.Contains("[server] 10 1100", Output(Run(compiled, new HyperaEnvironment("server", PluginsAllowed: true)).Engine));
 
         (EmueraEngine engine, _) = Run(compiled);
         engine.IsExtensionBound = name => name == "SCREEN_ALPHA";
         engine.PushEntryFrame(compiled.Module.Functions[0]);
         engine.Step(10_000);
-        Assert.Contains("[] 0 1110", Output(engine));
+        Assert.Contains("[] 00 1110", Output(engine));
     }
 
     [Theory]

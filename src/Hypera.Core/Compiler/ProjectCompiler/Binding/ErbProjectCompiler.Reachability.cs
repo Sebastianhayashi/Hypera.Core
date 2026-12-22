@@ -42,6 +42,7 @@ public sealed partial class ErbProjectCompiler
             {
                 ReadOnlySpan<char> trimmed = TrimLeadingSpaces(line.Text.AsSpan());
                 if (trimmed.IsEmpty || trimmed[0] == '$') continue;
+                if (NamesRunTimeText(trimmed)) return null;
                 ReadFirstKeyword(trimmed, out ReadOnlySpan<char> kw, out _);
                 if (!kw.IsEmpty
                     && BuiltinInstructionCatalog.TryGet(kw.ToString(), _options.IgnoreCase, _options.UseScopedVariableInstruction, out BuiltinInstructionSpec? spec)
@@ -62,6 +63,22 @@ public sealed partial class ErbProjectCompiler
                     }
                 }
             }
+        }
+
+        foreach (DefineMacroSymbol macro in symbols.Macros.Values)
+        {
+            if (NamesRunTimeText(macro.Body))
+            {
+                return null;
+            }
+
+            ScanStaticFunctionReferencesInLine(macro.Body, symbols, target =>
+            {
+                if (reachable.Add(target))
+                {
+                    roots.Enqueue(target);
+                }
+            });
         }
 
         if (roots.Count == 0)
@@ -94,6 +111,48 @@ public sealed partial class ErbProjectCompiler
 
         return reachable;
     }
+
+    /// <summary>
+    /// Whether the text names something that reads a string as script while the game runs. Such a string can call any
+    /// function, so no body may be left out. The text is raw source, and a mention inside quotes counts.
+    /// </summary>
+    private static bool NamesRunTimeText(ReadOnlySpan<char> text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (!char.IsAsciiLetter(text[i]))
+            {
+                continue;
+            }
+
+            int start = i;
+            while (i + 1 < text.Length && (char.IsAsciiLetterOrDigit(text[i + 1]) || text[i + 1] == '_'))
+            {
+                i++;
+            }
+
+            ReadOnlySpan<char> word = text[start..(i + 1)];
+            foreach (string name in RunTimeTextNames)
+            {
+                if (word.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            // PRINTFORMS and its variants (PRINTFORMSL, PRINTSINGLEFORMS, ...).
+            if (word.StartsWith("PRINT", StringComparison.OrdinalIgnoreCase)
+                && word.Contains("FORMS", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static readonly string[] RunTimeTextNames =
+        ["STRFORM", "GETVAR", "GETVARS", "SETVAR", "EXISTVAR", "GETMETH", "GETMETHS", "VARSETEX", "RETURNFORM"];
 
     private static void ScanStaticFunctionReferencesInLine(
         string text,

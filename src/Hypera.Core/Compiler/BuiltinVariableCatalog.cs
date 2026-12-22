@@ -244,6 +244,7 @@ public static class BuiltinVariableCatalog
         // Read from the engine's HyperaEnvironment; never folded.
         list.Add(CalcStr0D("HPR_ENV_HOST", readOnly: true));
         list.Add(CalcInt0D("HPR_ENV_PLUGINS", readOnly: true));
+        list.Add(CalcInt0D("HPR_ENV_NETWORK", readOnly: true));
 
         // Function-Static Local Arrays (4)
         list.Add(new BuiltinVariableSpec("LOCAL", VariableValueKind.Int, 1, int1000, IsFunctionLocal: true));

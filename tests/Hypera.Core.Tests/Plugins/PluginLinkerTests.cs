@@ -276,6 +276,34 @@ public sealed class PluginLinkerTests : IDisposable
     }
 
     [Fact]
+    public void Macros_InRunTimeText_BelongToWhoeverWroteTheText()
+    {
+        PluginPackage plugin = _kit.Plugin(
+            "a.macros",
+            """
+            @SHOW
+            #DIM MAC_SCORE = 9
+            PRINTFORMS "{MAC_SIZE},{MAC_SCORE};"
+            """,
+            ["SHOW()=SHOW"],
+            header: "#DEFINE MAC_SIZE 7");
+        using HyperaGameHost host = LinkerTestKit.Game(
+            """
+            @MAIN
+            SHOW
+            PRINTFORMS "{MAC_SIZE},{MAC_SCORE}"
+            """,
+            """
+            #DEFINE MAC_SIZE 3
+            #DEFINE MAC_SCORE 5
+            #HPR_INSTR SHOW()
+            """,
+            [plugin]);
+
+        Assert.Equal("7,9;3,5\n", LinkerTestKit.Run(host));
+    }
+
+    [Fact]
     public void Names_AGameAndAPluginMayBothHaveOne()
     {
         PluginPackage alice = _kit.Plugin(

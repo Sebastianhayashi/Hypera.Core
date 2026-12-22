@@ -24,9 +24,16 @@ internal static class HebCorpus
         }
 
         byte[] heb;
+        string fromSource;
         using (HyperaGameHost host = HyperaGameHost.LoadFromDirectory(gameDirectory, Options()))
         {
             heb = BytecodeSerializer.Serialize(host.Module);
+            fromSource = Output(host);
+        }
+
+        if (fromSource.EndsWith($"[{EngineStepStatus.Faulted}]\n", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Game '{name}' faults, so there is nothing to freeze:\n{fromSource}");
         }
 
         Directory.CreateDirectory(sample);
@@ -42,7 +49,15 @@ internal static class HebCorpus
             }
         }
 
-        File.WriteAllText(Path.Combine(sample, Expected), Run(sample), new UTF8Encoding(false));
+        // What is frozen is what the source does; a file that behaves otherwise is a defect, not a new truth.
+        string fromFile = Run(sample);
+        if (fromFile != fromSource)
+        {
+            Directory.Delete(sample, recursive: true);
+            throw new InvalidOperationException($"Game '{name}' runs differently from its .heb:\n{fromSource}\n--- file\n{fromFile}");
+        }
+
+        File.WriteAllText(Path.Combine(sample, Expected), fromSource, new UTF8Encoding(false));
     }
 
     /// <summary>Returns one message for every sample that no longer loads or no longer prints what it did.</summary>
@@ -73,6 +88,11 @@ internal static class HebCorpus
     private static string Run(string sample)
     {
         using HyperaGameHost host = HyperaGameHost.LoadFromHebFile(Path.Combine(sample, Bytecode), Options());
+        return Output(host);
+    }
+
+    private static string Output(HyperaGameHost host)
+    {
         for (int i = 0; i < 100 && host.Engine.Status is EngineStepStatus.Running or EngineStepStatus.Yielded; i++)
         {
             host.Engine.Step(500_000);
