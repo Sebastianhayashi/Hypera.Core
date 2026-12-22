@@ -129,7 +129,7 @@ public sealed record PluginManifest
             string? id = String(fields, "id", "id", required: true, MaxIdLength);
             if (id is not null && !IsValidId(id))
             {
-                Error("HPX1005", "Field '{0}': '{1}' may only contain lowercase letters, digits, dots and hyphens, and must start and end with a letter or digit.", "id", id);
+                Error("HPX1005", "Field '{0}': '{1}' may only contain lowercase letters, digits, dots and hyphens. No part between dots may be empty or begin or end with a hyphen, the first part may not be a device name of Windows (con, nul, com1, ...), and the last may not be json, hpx, tmp or old.", "id", id);
             }
 
             string? versionText = String(fields, "version", "version", required: true, MaxTextLength);
@@ -387,10 +387,24 @@ public sealed record PluginManifest
 
         private static string Shorten(string text) => text.Length <= 64 ? text : text[..64];
 
-        private static bool IsValidId(string id) =>
-            char.IsAsciiLetterOrDigit(id[0])
-            && char.IsAsciiLetterOrDigit(id[^1])
-            && id.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '-');
+        // An id names files and folders, so it must be a name that every system takes and that no host uses itself.
+        private static bool IsValidId(string id)
+        {
+            if (!id.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '-'))
+            {
+                return false;
+            }
+
+            string[] parts = id.Split('.');
+            return parts.All(static p => p.Length > 0 && p[0] != '-' && p[^1] != '-')
+                && !IsDeviceName(parts[0])
+                && parts[^1] is not ("json" or "hpx" or "tmp" or "old");
+        }
+
+        private static bool IsDeviceName(string name) =>
+            name is "con" or "prn" or "aux" or "nul"
+            || (name.Length == 4 && (name.StartsWith("com", StringComparison.Ordinal) || name.StartsWith("lpt", StringComparison.Ordinal))
+                && char.IsAsciiDigit(name[3]));
 
         private static bool IsIdentifier(string name) =>
             !char.IsDigit(name[0]) && name.All(static c => char.IsLetterOrDigit(c) || c == '_');
