@@ -20,12 +20,12 @@ public sealed class SharedFontTests
     }
 
     /// <summary>A real font file that no other test holds, because of the bytes at its end.</summary>
-    private static (MemoryTestVfs Vfs, byte[] Font) GameWithItsOwnFont()
+    internal static (MemoryTestVfs Vfs, byte[] Font) GameWithItsOwnFont(int padding = 0)
     {
         using SKStreamAsset stream = SKTypeface.Default.OpenStream(out _);
         byte[] original = new byte[stream.Length];
         Assert.Equal(original.Length, stream.Read(original, original.Length));
-        byte[] font = [.. original, .. Guid.NewGuid().ToByteArray()];
+        byte[] font = [.. original, .. new byte[padding], .. Guid.NewGuid().ToByteArray()];
 
         var vfs = new MemoryTestVfs();
         vfs.AddFile(original.AsSpan().StartsWith("ttcf"u8) ? "font/shipped.ttc" : "font/shipped.ttf", font);

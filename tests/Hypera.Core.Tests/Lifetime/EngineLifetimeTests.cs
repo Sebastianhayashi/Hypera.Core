@@ -27,6 +27,11 @@ public sealed class EngineLifetimeTests
     {
         var vfs = new MemoryTestVfs();
         vfs.AddFile("ERB/SYSTEM.ERB", Game);
+        return Start(vfs);
+    }
+
+    private static EmueraEngine Start(MemoryTestVfs vfs)
+    {
         EmueraEngine engine = EmueraEngine.LoadFromVfs(vfs, new HyperaGameLoadOptions { AutoStartSystemFlow = true });
         engine.Step();
         Assert.Equal(EngineStepStatus.WaitingInput, engine.Status);
@@ -54,20 +59,52 @@ public sealed class EngineLifetimeTests
                 ended.Add(replayed);
             }
 
-            // Returns the managed heap's free pages, which would hide the native memory in the noise.
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            using Process process = Process.GetCurrentProcess();
-            File.AppendAllText("G:/hypera-worker/tmp/f7/rounds.txt", $"{process.PrivateMemorySize64 >> 20}\n");
-            return process.PrivateMemorySize64;
+            return PrivateMemory();
         }
 
         RunRound();
         long first = RunRound();
         long second = RunRound();
 
-        // One canvas or picture of 1024 x 1024 left behind by each engine adds 80 MB to a round, a font copy more.
+        // One canvas or picture of 1024 x 1024 left behind by each engine adds 48 MB to a round.
         Assert.InRange(second - first, long.MinValue, 30L * 1024 * 1024);
         GC.KeepAlive(ended);
+    }
+
+    [Fact]
+    public void EnginesThatDrewWithTheirOwnFont_LeaveNoCopyOfItBehind()
+    {
+        // Large, so that the copies that stay behind stand out from the noise of the process.
+        (MemoryTestVfs vfs, _) = SharedFontTests.GameWithItsOwnFont(padding: 4 * 1024 * 1024);
+        using var bitmap = new SKBitmap(320, 200);
+
+        long RunRound()
+        {
+            // One after another, so that each engine loads its own copy of the file.
+            for (int i = 0; i < 12; i++)
+            {
+                EmueraEngine engine = Start(vfs);
+                using var compositor = new SkiaFrameCompositor(engine.Fonts, engine.Glyphs);
+                Render(compositor, engine, engine.ConsoleBuffer.CaptureScene(), bitmap);
+                engine.Dispose();
+            }
+
+            return PrivateMemory();
+        }
+
+        RunRound();
+        long first = RunRound();
+        long second = RunRound();
+
+        Assert.InRange(second - first, long.MinValue, 30L * 1024 * 1024);
+    }
+
+    /// <summary>Private memory, without the free pages of the managed heap, which would hide the native memory.</summary>
+    private static long PrivateMemory()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        using Process process = Process.GetCurrentProcess();
+        return process.PrivateMemorySize64;
     }
 
     [Fact]

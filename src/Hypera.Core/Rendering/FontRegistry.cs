@@ -688,6 +688,13 @@ public sealed class FontRegistry : IDisposable
         }
 
         _ownedTypefaces.Clear();
+        if (_fontData.Count > 0)
+        {
+            // Skia's process-wide glyph cache holds every typeface it drew or measured, and so its whole file,
+            // long after Dispose: its limits count glyphs, not font files. What is purged is rebuilt on demand.
+            SKGraphics.PurgeFontCache();
+        }
+
         foreach (SharedFontData data in _fontData)
         {
             data.Release();

@@ -9,7 +9,7 @@ using Xunit;
 namespace Hypera.Tests.Lifetime;
 
 /// <summary>A game and a host that use everything an engine holds for itself: canvases, sprites with animation,
-/// sounds, undo, save states, a recorded and replayed run and a screen filter.</summary>
+/// sound commands, undo, save states, a recorded and replayed run and a screen filter.</summary>
 internal static class BusyGame
 {
     private const string Script = """
