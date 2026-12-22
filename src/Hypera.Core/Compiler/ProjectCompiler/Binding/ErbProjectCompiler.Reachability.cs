@@ -157,33 +157,44 @@ public sealed partial class ErbProjectCompiler
     private static void ScanStaticFunctionReferencesInLine(
         string text,
         SymbolTable symbols,
-        Action<UserFunctionSymbol> onTarget) =>
-        ScanCodeForReferences(text, 0, stop: '\0', symbols, onTarget);
-
-    /// <summary>
-    /// Reports the functions named in code, up to <paramref name="stop"/> outside brackets; a stop of '@' stands
-    /// for <c>\@</c>. Returns where it stopped.
-    /// </summary>
-    private static int ScanCodeForReferences(
-        string text,
-        int i,
-        char stop,
-        SymbolTable symbols,
         Action<UserFunctionSymbol> onTarget)
     {
-        int depth = 0;
+        // Quotes and placeholders nest as deep as somebody types them, so their levels are kept here and not on the
+        // call stack. A level is quoted text (it ends with '"'), a placeholder ('}' or '%'), the branches of \@ ('@'),
+        // or the line itself ('\0'). Quoted text names no function, except inside its placeholders: the quotes may
+        // belong to an @"..." string or be ordinary characters of a FORM line.
+        var outer = new Stack<(char Stop, int Brackets)>();
+        char stop = '\0';
+        int brackets = 0;
+        int i = 0;
         while (i < text.Length)
         {
             char c = text[i];
-            if (depth == 0
-                && (stop == '@' ? c == '\\' && i + 1 < text.Length && text[i + 1] == '@' : c == stop && stop != '\0'))
+            bool conditional = c == '\\' && i + 1 < text.Length && text[i + 1] == '@';
+            if (brackets == 0 && stop != '\0' && (stop == '@' ? conditional : c == stop))
             {
-                return i;
+                (stop, brackets) = outer.Pop();
+                i += conditional ? 2 : 1;
+                continue;
             }
 
-            if (c == '"')
+            bool quoted = stop == '"';
+            char inner = !quoted ? (c == '"' ? '"' : '\0')
+                : conditional ? '@'
+                : c == '{' ? '}'
+                : c == '%' ? '%'
+                : '\0';
+            if (inner != '\0')
             {
-                i = ScanQuotedForReferences(text, i + 1, symbols, onTarget);
+                outer.Push((stop, brackets));
+                (stop, brackets) = (inner, 0);
+                i += conditional ? 2 : 1;
+                continue;
+            }
+
+            if (quoted)
+            {
+                i += c == '\\' ? 2 : 1;
                 continue;
             }
 
@@ -195,8 +206,7 @@ public sealed partial class ErbProjectCompiler
                     i++;
                 }
 
-                string word = text[start..i];
-                if (symbols.TryGetFunctionsByName(word, out IReadOnlyList<UserFunctionSymbol> defs))
+                if (symbols.TryGetFunctionsByName(text[start..i], out IReadOnlyList<UserFunctionSymbol> defs))
                 {
                     foreach (UserFunctionSymbol d in defs)
                     {
@@ -207,47 +217,8 @@ public sealed partial class ErbProjectCompiler
                 continue;
             }
 
-            depth += c is '(' or '[' ? 1 : c is ')' or ']' ? -1 : 0;
+            brackets += c is '(' or '[' ? 1 : c is ')' or ']' ? -1 : 0;
             i++;
         }
-
-        return i;
-    }
-
-    /// <summary>
-    /// Quoted text names no function, except inside its FORM placeholders: the quotes may belong to an
-    /// <c>@"..."</c> string or be ordinary characters of a FORM line. Returns the position after the closing quote.
-    /// </summary>
-    private static int ScanQuotedForReferences(
-        string text,
-        int i,
-        SymbolTable symbols,
-        Action<UserFunctionSymbol> onTarget)
-    {
-        while (i < text.Length)
-        {
-            char c = text[i];
-            if (c == '"')
-            {
-                return i + 1;
-            }
-
-            if (c == '\\')
-            {
-                i = i + 1 < text.Length && text[i + 1] == '@'
-                    ? ScanCodeForReferences(text, i + 2, stop: '@', symbols, onTarget) + 2
-                    : i + 2;
-            }
-            else if (c is '%' or '{')
-            {
-                i = ScanCodeForReferences(text, i + 1, c == '{' ? '}' : '%', symbols, onTarget) + 1;
-            }
-            else
-            {
-                i++;
-            }
-        }
-
-        return i;
     }
 }
