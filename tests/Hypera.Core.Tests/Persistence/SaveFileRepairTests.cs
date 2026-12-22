@@ -139,6 +139,6 @@ public sealed class SaveFileRepairTests
         PluginLoadResult checkedPlugin = PluginPackage.Check(root);
 
         Assert.NotNull(checkedPlugin.Package);
-        Assert.Equal(["CUBE", "GRID"], checkedPlugin.Problems.Where(p => p.Code == "HPX1140").Select(p => p.Arguments[0]).Order());
+        Assert.Equal(["CUBE", "GRID"], checkedPlugin.Problems.Where(p => p.Code == "HPX1160").Select(p => p.Arguments[0]).Order());
     }
 }

@@ -148,7 +148,7 @@ public sealed class PluginPackage
                 && (v.ValueKind == VariableValueKind.Str && v.Dimensions.Length >= 2
                     || v.ValueKind == VariableValueKind.Int && v.Dimensions.Length >= 3))
             .Select(v => PluginProblems.Warning(
-                "HPX1140",
+                "HPX1160",
                 result.Location,
                 "A text save does not keep '{0}': 3-D numbers and 2-D or 3-D strings are kept only by binary saves.",
                 v.Name));
