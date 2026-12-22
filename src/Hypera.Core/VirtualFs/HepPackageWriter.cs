@@ -344,7 +344,8 @@ public static partial class HepPackageWriter
 
     /// <summary>
     /// Creates an inclusion predicate for compiled standalone <c>.hep</c> distributions:
-    /// strips raw <c>ERB/</c> / <c>ERH/</c> script sources (already compiled into <c>game.heb</c>),
+    /// strips raw <c>ERB/</c> / <c>ERH/</c> script sources (already compiled into <c>game.heb</c>) and everything
+    /// else in those folders but the <see cref="SourceFolderFiles.DataExtensions"/>,
     /// runtime save folders (<c>sav/</c>, <c>*.sav</c>), host binaries (<c>*.exe</c>, <c>*.dll</c>, <c>*.pdb</c>),
     /// dot-prefixed directories (<c>.git/</c>, <c>.hg/</c>, <c>.svn/</c>, <c>.vscode/</c>, etc. unless
     /// <paramref name="includeDotDirectories"/> is <see langword="true"/>), and any caller-specified excluded
@@ -391,8 +392,7 @@ public static partial class HepPackageWriter
                 return false;
             }
 
-            if (normalizedPath.StartsWith("erb/", StringComparison.OrdinalIgnoreCase) ||
-                normalizedPath.StartsWith("erh/", StringComparison.OrdinalIgnoreCase) ||
+            if ((SourceFolderFiles.IsInSourceFolder(normalizedPath) && !SourceFolderFiles.IsDataFile(normalizedPath)) ||
                 normalizedPath.StartsWith("sav/", StringComparison.OrdinalIgnoreCase))
             {
                 return false;

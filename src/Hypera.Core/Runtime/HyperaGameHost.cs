@@ -539,18 +539,27 @@ public sealed class HyperaGameHost : IDisposable
         BytecodeModule module,
         CompilerOptions configured)
     {
-        CompilerOptions compiled = module.CompilerOptions;
-        CompilerOptions options = configured with
+        // Everything the file records; it leaves out only what decides warnings while compiling.
+        CompilerOptions options = module.CompilerOptions with
         {
-            IgnoreCase = compiled.IgnoreCase,
-            UseERD = compiled.UseERD,
-            UseRenameFile = compiled.UseRenameFile,
-            UseReplaceFile = compiled.UseReplaceFile,
-            SortWithFilename = compiled.SortWithFilename,
+            FunctionNotCalledWarning = configured.FunctionNotCalledWarning,
+            DisplayWarningLevel = configured.DisplayWarningLevel,
+            WarnBackCompatibility = configured.WarnBackCompatibility,
         };
-        if (options != configured)
+        var gameVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool sharesName = false;
+        foreach (VariableSlotDescriptor variable in module.StaticVariables)
         {
-            gameData = CsvGameDataLoader.Default.Load(vfs, options);
+            if (variable.IsGameDefined && variable.Scope != VariableScopeKind.FunctionStatic)
+            {
+                gameVariables.Add(variable.Name);
+                sharesName = sharesName || CsvGameDataLoader.IsEngineName(variable.Name);
+            }
+        }
+
+        if (sharesName || !CsvGameDataLoader.ReadsDataAlike(options, configured))
+        {
+            gameData = CsvGameDataLoader.Default.Load(vfs, options, diagnostics: null, gameVariables);
         }
 
         return options.UseReplaceFile && vfs.FileExists("csv/_Replace.csv")
@@ -894,18 +903,16 @@ public sealed class HyperaGameHost : IDisposable
             return true;
         }
 
-        return HasHepPrebuiltBytecode(vfs);
+        return SaysItIsCompiled(vfs);
     }
 
-    private static bool HasHepPrebuiltBytecode(IVirtualFileSystem vfs)
+    /// <summary>A package that says so never runs from source instead of its compiled game.</summary>
+    private static bool SaysItIsCompiled(IVirtualFileSystem vfs) => vfs switch
     {
-        if (vfs is OverlayVirtualFileSystem overlay)
-        {
-            return HasHepPrebuiltBytecode(overlay.Upper) || HasHepPrebuiltBytecode(overlay.Lower);
-        }
-
-        return vfs is HepArchiveVfs { HasPrebuiltBytecode: true };
-    }
+        OverlayVirtualFileSystem overlay => SaysItIsCompiled(overlay.Upper) || SaysItIsCompiled(overlay.Lower),
+        HepArchiveVfs hep => hep.HasPrebuiltBytecode || hep.Manifest is { CompiledOnly: true },
+        _ => false,
+    };
 
     /// <summary>
     /// Returns <see langword="false"/> when the package has no embedded bytecode, or when that bytecode is too old
@@ -929,11 +936,31 @@ public sealed class HyperaGameHost : IDisposable
             ex.InnerException is BytecodeCompatibilityException { Reason: BytecodeIncompatibility.VersionTooOld }
             && HasScriptSources(vfs))
         {
+            // The version is read before the checksum is, so make sure that the file is old and not damaged.
+            if (vfs.FileExists(HepPackageWriter.DefaultPrebuiltBytecodePath))
+            {
+                try
+                {
+                    _ = vfs.ReadAllBytes(HepPackageWriter.DefaultPrebuiltBytecodePath);
+                }
+                catch (InvalidDataException damaged) when (SaysItIsCompiled(vfs))
+                {
+                    throw Damaged(damaged);
+                }
+            }
+
             onFallback?.Invoke((BytecodeCompatibilityException)ex.InnerException!);
             module = null;
             return false;
         }
+        catch (InvalidDataException ex) when (SaysItIsCompiled(vfs) && BytecodeCompatibilityException.Find(ex) is null)
+        {
+            throw Damaged(ex);
+        }
     }
+
+    private static InvalidDataException Damaged(InvalidDataException cause) =>
+        new(EngineText.Of("diag.runtime.package_bytecode_damaged", cause.Message), cause);
 
     private static bool HasScriptSources(IVirtualFileSystem vfs)
     {
@@ -979,6 +1006,11 @@ public sealed class HyperaGameHost : IDisposable
         if (TryLoadFromHepIfPrebuilt(vfs, out module, bytecodeReadOptions, decompressProgress, deserializeProgress, cancellationToken))
         {
             return true;
+        }
+
+        if (SaysItIsCompiled(vfs))
+        {
+            throw new InvalidDataException(EngineText.Of("diag.runtime.package_bytecode_missing"));
         }
 
         return false;
@@ -1082,10 +1114,13 @@ public sealed class HyperaGameHost : IDisposable
                    TryLoadFromHepIfPrebuilt(overlay.Lower, out module, bytecodeReadOptions, decompressProgress, deserializeProgress, cancellationToken);
         }
 
-        if (vfs is HepArchiveVfs { HasPrebuiltBytecode: true })
+        if (vfs is HepArchiveVfs { HasPrebuiltBytecode: true } hep)
         {
-            string? firstHeb = vfs.EnumerateFiles(recursive: true)
-                .FirstOrDefault(static p => VfsPathNormalizer.GetExtension(p).Equals(".heb", StringComparison.OrdinalIgnoreCase));
+            // Version 2 marks the entry. Plugins travel as .hpx, so any .heb of a version 1 archive is the game.
+            string? firstHeb = hep.FormatVersion == HepHeaderV2.CurrentVersion
+                ? hep.Entries.FirstOrDefault(static e => e.EntryFlags.HasFlag(HepEntryFlags.PrebuiltBytecode)).NormalizedPath
+                : hep.EnumerateFiles(recursive: true)
+                    .FirstOrDefault(static p => VfsPathNormalizer.GetExtension(p).Equals(".heb", StringComparison.OrdinalIgnoreCase));
             if (firstHeb is not null)
             {
                 module = ReadAndDeserializeBytecodeEntry(vfs, firstHeb, bytecodeReadOptions, decompressProgress, deserializeProgress, cancellationToken);
