@@ -107,12 +107,14 @@ public sealed class EngineLifetimeTests
         return process.PrivateMemorySize64;
     }
 
-    [Fact]
-    public async Task HostThatDrawsWhileTheEngineEnds_FinishesItsFrameAndThenDrawsNothing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostThatDrawsWhileTheEngineEnds_FinishesItsFrameAndThenDrawsNothing(bool ownFont)
     {
         for (int round = 0; round < 20; round++)
         {
-            EmueraEngine engine = Start();
+            EmueraEngine engine = ownFont ? Start(SharedFontTests.GameWithItsOwnFont().Vfs) : Start();
             using var compositor = new SkiaFrameCompositor(engine.Fonts, engine.Glyphs);
             using var bitmap = new SKBitmap(320, 200);
             ConsoleScene scene = engine.ConsoleBuffer.CaptureScene();

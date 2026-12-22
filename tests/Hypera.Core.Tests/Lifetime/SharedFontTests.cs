@@ -74,12 +74,20 @@ public sealed class SharedFontTests
         }
     }
 
-    [Fact]
-    public void ManyEnginesAtOnce_LayOutMissingGlyphsEmojiAndPrivateCharactersAlike()
+    // With its own font, each engine that ends here also purges Skia's glyph cache under the others.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ManyEnginesAtOnce_LayOutAndDrawMissingGlyphsEmojiAndPrivateCharactersAlike(bool ownFont)
     {
         string[] parts = ["a", "bc ", "é", "漢字", "𠮷", "\uFFFD", "\U0001F600", "\uE000", "☃♥", "─", " "];
         var random = new Random(1);
         var script = new StringBuilder("@SYSTEM_TITLE\n");
+        if (ownFont)
+        {
+            script.Append("SETFONT \"shipped\"\n");
+        }
+
         for (int line = 0; line < 6; line++)
         {
             script.Append("PRINTL ");
@@ -91,18 +99,29 @@ public sealed class SharedFontTests
             script.Append('\n');
         }
 
-        var vfs = new MemoryTestVfs();
+        MemoryTestVfs vfs = ownFont ? GameWithItsOwnFont().Vfs : new MemoryTestVfs();
         vfs.AddFile("ERB/SYSTEM.ERB", script.Append("INPUT\n").ToString());
 
-        string Layout()
+        (string Layout, byte[] Picture) Show()
         {
             using EmueraEngine engine = Start(vfs);
-            return string.Join('\n', engine.ConsoleBuffer.CaptureScene().VisibleLines.Select(line =>
+            ConsoleScene scene = engine.ConsoleBuffer.CaptureScene();
+            using var compositor = new SkiaFrameCompositor(engine.Fonts, engine.Glyphs);
+            using var bitmap = new SKBitmap(640, 200);
+            using var canvas = new SKCanvas(bitmap);
+            compositor.RenderScene(canvas, bitmap.Width, bitmap.Height, scene, engine.Graphics, engine.Sprites);
+            string layout = string.Join('\n', scene.VisibleLines.Select(line =>
                 string.Join(' ', line.Parts.Select(part => $"{part.Text}|{part.Width:R}"))));
+            return (layout, bitmap.GetPixelSpan().ToArray());
         }
 
-        string expected = Layout();
-        Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 8 }, _ => Assert.Equal(expected, Layout()));
+        (string layout, byte[] picture) = Show();
+        Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 8 }, _ =>
+        {
+            (string Layout, byte[] Picture) shown = Show();
+            Assert.Equal(layout, shown.Layout);
+            Assert.Equal(picture, shown.Picture);
+        });
     }
 
 }
