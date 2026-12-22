@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Hypera.Localization;
 using System.Globalization;
 using System.IO.Enumeration;
@@ -59,6 +60,22 @@ public sealed partial class EmueraEngine
         }
     }
 
+    /// <summary>Reads a whole save file before anything of it is applied, so a damaged one changes nothing.</summary>
+    private bool TryLoadSaveData(byte[] bytes, string name, [NotNullWhen(true)] out EraSaveSnapshot? snapshot)
+    {
+        try
+        {
+            snapshot = EraSaveSerializer.Load(bytes);
+            return true;
+        }
+        catch (InvalidDataException ex)
+        {
+            RecordDiagnostic("IO", $"Cannot read '{name}': {ex.Message}");
+            snapshot = null;
+            return false;
+        }
+    }
+
     internal bool LoadVarData(string name)
     {
         VariableStore vars = RequireVariableStore();
@@ -67,8 +84,7 @@ public sealed partial class EmueraEngine
             return false;
         }
 
-        EraSaveSnapshot snap = EraSaveSerializer.Load(bytes);
-        if (snap.Header.FileType != EraSaveFileType.Var)
+        if (!TryLoadSaveData(bytes, name, out EraSaveSnapshot? snap) || snap.Header.FileType != EraSaveFileType.Var)
         {
             return false;
         }
@@ -137,8 +153,7 @@ public sealed partial class EmueraEngine
             return false;
         }
 
-        EraSaveSnapshot snap = EraSaveSerializer.Load(bytes);
-        if (snap.Header.FileType != EraSaveFileType.CharVar)
+        if (!TryLoadSaveData(bytes, name, out EraSaveSnapshot? snap) || snap.Header.FileType != EraSaveFileType.CharVar)
         {
             return false;
         }

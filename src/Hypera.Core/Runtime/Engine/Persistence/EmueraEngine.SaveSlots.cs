@@ -34,7 +34,11 @@ public sealed partial class EmueraEngine
             string relPath = _writableStorage.GetSaveSlotVirtualPath(slotNo, Options.UseSaveFolder);
             if (_writableStorage.FileExists(relPath))
             {
-                EraSaveSnapshot loaded = EraSaveSerializer.Load(_writableStorage.ReadAllBytes(relPath));
+                if (!TryLoadSaveData(_writableStorage.ReadAllBytes(relPath), relPath, out EraSaveSnapshot? loaded))
+                {
+                    return false;
+                }
+
                 ApplyEraSaveSnapshot(vars, loaded, slotNo);
                 ClearUndoHistory();
                 return true;
@@ -124,7 +128,11 @@ public sealed partial class EmueraEngine
             string rel = _writableStorage.GetGlobalSaveVirtualPath(Options.UseSaveFolder);
             if (_writableStorage.FileExists(rel))
             {
-                EraSaveSnapshot loaded = EraSaveSerializer.Load(_writableStorage.ReadAllBytes(rel));
+                if (!TryLoadSaveData(_writableStorage.ReadAllBytes(rel), rel, out EraSaveSnapshot? loaded))
+                {
+                    return false;
+                }
+
                 ApplyGlobalSnapshot(vars, loaded);
                 return true;
             }

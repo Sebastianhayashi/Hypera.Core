@@ -128,8 +128,10 @@ public static partial class EraSaveSerializer
                 throw new InvalidDataException($"Invalid binary save header dataCount: {dataCount}.");
             }
 
-            byte[] extra = new byte[dataCount * 4];
-            input.ReadExactly(extra);
+            if (StreamReads.Bytes(input, (int)dataCount * 4) is null)
+            {
+                throw new InvalidDataException("Truncated binary save header.");
+            }
         }
 
         Stream payloadStream = compressed
@@ -137,7 +139,7 @@ public static partial class EraSaveSerializer
             : input;
 
         // Upstream EraBinaryDataReader uses Encoding.Unicode (UTF-16LE) for all BinaryReader strings.
-        return new BinaryReader(payloadStream, Encoding.Unicode, leaveOpen: !compressed);
+        return new SaveBinaryReader(payloadStream, Encoding.Unicode, leaveOpen: !compressed);
     }
 
     private static EraSaveHeader PeekBinaryHeader(Stream input, bool compressed)

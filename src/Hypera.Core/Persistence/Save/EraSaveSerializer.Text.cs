@@ -50,7 +50,7 @@ public static partial class EraSaveSerializer
 
     private static EraSaveSnapshot LoadText(string text)
     {
-        using var sr = new StringReader(text);
+        using var sr = new SaveTextReader(text);
         long uniqueCode = ReadLineLong(sr);
         long scriptVersion = ReadLineLong(sr);
         string saveText = UnescapeTextLine(sr.ReadLine() ?? string.Empty);
@@ -309,6 +309,7 @@ public static partial class EraSaveSerializer
                 case "IA":
                 {
                     int len = int.Parse(rest, CultureInfo.InvariantCulture);
+                    ((SaveTextReader)sr).Arrays.Claim(len);
                     long[] arr = new long[len];
                     string? itemLine;
                     while ((itemLine = sr.ReadLine()) is not null && itemLine != Finisher)
@@ -329,6 +330,7 @@ public static partial class EraSaveSerializer
                 case "FA":
                 {
                     int len = int.Parse(rest, CultureInfo.InvariantCulture);
+                    ((SaveTextReader)sr).Arrays.Claim(len);
                     double[] arr = new double[len];
                     string? itemLine;
                     while ((itemLine = sr.ReadLine()) is not null && itemLine != Finisher)
@@ -349,6 +351,7 @@ public static partial class EraSaveSerializer
                 case "SA":
                 {
                     int len = int.Parse(rest, CultureInfo.InvariantCulture);
+                    ((SaveTextReader)sr).Arrays.Claim(len);
                     string[] arr = new string[len];
                     Array.Fill(arr, string.Empty);
                     string? itemLine;
@@ -371,6 +374,7 @@ public static partial class EraSaveSerializer
                     string[] dims = rest.Split(',');
                     int d0 = int.Parse(dims[0], CultureInfo.InvariantCulture);
                     int d1 = int.Parse(dims[1], CultureInfo.InvariantCulture);
+                    ((SaveTextReader)sr).Arrays.Claim(d0, d1);
                     long[,] arr = new long[d0, d1];
                     string? itemLine;
                     while ((itemLine = sr.ReadLine()) is not null && itemLine != Finisher)
@@ -398,6 +402,7 @@ public static partial class EraSaveSerializer
                     string[] dims = rest.Split(',');
                     int d0 = int.Parse(dims[0], CultureInfo.InvariantCulture);
                     int d1 = int.Parse(dims[1], CultureInfo.InvariantCulture);
+                    ((SaveTextReader)sr).Arrays.Claim(d0, d1);
                     double[,] arr = new double[d0, d1];
                     string? itemLine;
                     while ((itemLine = sr.ReadLine()) is not null && itemLine != Finisher)
@@ -426,6 +431,7 @@ public static partial class EraSaveSerializer
                     int d0 = int.Parse(dims[0], CultureInfo.InvariantCulture);
                     int d1 = int.Parse(dims[1], CultureInfo.InvariantCulture);
                     int d2 = int.Parse(dims[2], CultureInfo.InvariantCulture);
+                    ((SaveTextReader)sr).Arrays.Claim(d0, d1, d2);
                     double[,,] arr = new double[d0, d1, d2];
                     string? itemLine;
                     while ((itemLine = sr.ReadLine()) is not null && itemLine != Finisher)

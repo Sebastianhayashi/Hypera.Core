@@ -85,7 +85,20 @@ public static partial class EraSaveSerializer
         return EraSaveFormat.Text;
     }
 
+    /// <exception cref="InvalidDataException">The data is not a save file that can be read.</exception>
     public static EraSaveHeader PeekHeader(ReadOnlySpan<byte> data, IEncodingDetector? encodingDetector = null)
+    {
+        try
+        {
+            return ReadAnyHeader(data, encodingDetector);
+        }
+        catch (Exception ex) when (ex is not InvalidDataException)
+        {
+            throw new InvalidDataException(ex.Message, ex);
+        }
+    }
+
+    private static EraSaveHeader ReadAnyHeader(ReadOnlySpan<byte> data, IEncodingDetector? encodingDetector)
     {
         EraSaveFormat format = DetectFormat(data);
         if (format == EraSaveFormat.Text)
@@ -106,7 +119,20 @@ public static partial class EraSaveSerializer
         return PeekBinaryHeader(ms, format == EraSaveFormat.GZipBinary);
     }
 
+    /// <exception cref="InvalidDataException">The data is not a save file that can be read.</exception>
     public static EraSaveSnapshot Load(ReadOnlySpan<byte> data, IEncodingDetector? encodingDetector = null)
+    {
+        try
+        {
+            return ReadAny(data, encodingDetector);
+        }
+        catch (Exception ex) when (ex is not InvalidDataException)
+        {
+            throw new InvalidDataException(ex.Message, ex);
+        }
+    }
+
+    private static EraSaveSnapshot ReadAny(ReadOnlySpan<byte> data, IEncodingDetector? encodingDetector)
     {
         EraSaveFormat format = DetectFormat(data);
         if (format == EraSaveFormat.Text)
