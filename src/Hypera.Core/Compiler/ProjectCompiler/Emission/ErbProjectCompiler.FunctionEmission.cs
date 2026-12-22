@@ -392,9 +392,8 @@ public sealed partial class ErbProjectCompiler
             string kw = kwSpan.ToString();
 
             // Declared extension instructions come first: a later engine may gain a built-in of the same name.
-            if (!string.IsNullOrEmpty(kw)
-                && _symbols.TryGetExtension(kw, out ExtensionDeclaration extension)
-                && !LooksLikeAssignmentLine(trimmed, _options.SystemAllowFullSpace, _options.EnableSpecialCommentPrefixes, _isDebugMode))
+            // No variable can have the name, so an '=' in the line is part of its arguments.
+            if (!string.IsNullOrEmpty(kw) && _symbols.TryGetExtension(kw, out ExtensionDeclaration extension))
             {
                 // Like CALL, a wrong use of an instruction is not put off until the line runs.
                 isDeferrableStatement = !extension.IsStatement;

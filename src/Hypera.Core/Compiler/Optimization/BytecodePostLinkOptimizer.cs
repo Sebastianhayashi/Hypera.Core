@@ -548,7 +548,9 @@ internal static class BytecodePostLinkOptimizer
         {
             FunctionDescriptor fn = functions[f];
             UserFunctionSymbol symFn = symFunctions[f];
-            bool explicitlyPinned = !forceDiscard && explicitPinnedFuncs.Contains(fn.Name);
+            // A plugin may call an exported function and read its arguments by name.
+            bool explicitlyPinned = !forceDiscard
+                && (explicitPinnedFuncs.Contains(fn.Name) || (fn.Attributes & FunctionAttributes.Exported) != 0);
             bool selfPinned = !forceDiscard && selfPinnedFuncIds[f];
             bool allowDiscard = isRelease && !globalDiscardBlocked && !explicitlyPinned && !selfPinned;
 

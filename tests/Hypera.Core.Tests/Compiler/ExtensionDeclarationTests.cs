@@ -140,6 +140,29 @@ public sealed class ExtensionDeclarationTests
         Assert.Equal(new object?[] { "who" }, FirstCall("@MAIN\nSAY \"who\",\nRETURN\n").Arguments);
     }
 
+    [Fact]
+    public void FormTextWithEqualsSigns_IsNotAnAssignment()
+    {
+        Assert.Equal(new object?[] { "== a = b ==" }, FirstCall("@MAIN\nSHOUT == a = b ==\nRETURN\n").Arguments);
+        Assert.Equal(new object?[] { "a", "x = 1" }, FirstCall("@MAIN\nSAY \"a\", x = 1\nRETURN\n").Arguments);
+    }
+
+    [Theory]
+    [InlineData(BytecodeOptimizationProfile.DebugUnoptimized)]
+    [InlineData(BytecodeOptimizationProfile.Release)]
+    public void Statement_HasTheLayoutOfCall(BytecodeOptimizationProfile profile)
+    {
+        var options = new CompilerOptions { OptimizationProfile = profile };
+        Instruction Emitted(string line, OpCode op) => Assert.Single(
+            CompileClean($"@MAIN\n#DIM A\nA = 1\n{line}\nPRINTVL A\nRETURN\n@OTHER, ARG, ARG:1\nPRINTVL ARG + ARG:1\nRETURN\n", options: options).Module.Instructions,
+            i => i.Op == op);
+
+        Instruction call = Emitted("CALL OTHER, 1, 2", OpCode.Call);
+        Instruction extension = Emitted("SCREEN_FADE 1, 2", OpCode.CallExtension);
+
+        Assert.Equal(call with { Op = OpCode.CallExtension, Immediate = extension.Immediate }, extension);
+    }
+
     [Theory]
     [InlineData("X = SCREEN_ALPHA()", "SCREEN_ALPHA")]
     [InlineData("SCREEN_ALPHA()", "SCREEN_ALPHA")]
@@ -153,13 +176,16 @@ public sealed class ExtensionDeclarationTests
     [InlineData("FOR LOCAL, 0, 3\nUNUSED\nNEXT", "UNUSED")]
     public void EveryPlaceOfUse_CompilesAndStopsAtTheUnboundInstruction(string body, string name)
     {
-        CompilationResult compiled = CompileClean($"@MAIN\n{body}\nRETURN\n");
+        foreach (BytecodeOptimizationProfile profile in Enum.GetValues<BytecodeOptimizationProfile>())
+        {
+            CompilationResult compiled = CompileClean($"@MAIN\n{body}\nRETURN\n", options: new CompilerOptions { OptimizationProfile = profile });
 
-        (EmueraEngine engine, EngineStepStatus status) = Run(compiled);
+            (EmueraEngine engine, EngineStepStatus status) = Run(compiled);
 
-        Assert.Equal(EngineStepStatus.Faulted, status);
-        Assert.Contains(name, engine.FaultException!.Message);
-        Assert.Contains(compiled.Module.ExtensionImports, i => i.Signature.Name == name && i.IsUsed);
+            Assert.Equal(EngineStepStatus.Faulted, status);
+            Assert.Contains(name, engine.FaultException!.Message);
+            Assert.Contains(compiled.Module.ExtensionImports, i => i.Signature.Name == name && i.IsUsed);
+        }
     }
 
     [Fact]
@@ -203,6 +229,14 @@ public sealed class ExtensionDeclarationTests
     [InlineData("#HPR_INSTR FOO(NUM a)", "ERA1913", 16)]
     [InlineData("#HPR_FUNC FOO(FORM a)", "ERA1913", 15)]
     [InlineData("#HPR_INSTR FOO(INT a?, INT b)", "ERA1913", 24)]
+    [InlineData("#HPR_INSTR FOO(INT a,)", "ERA1913", null)]
+    [InlineData("#HPR_INSTR FOO(INT)", "ERA1913", null)]
+    [InlineData("#HPR_INSTR FOO(INT 1a)", "ERA1913", null)]
+    [InlineData("#HPR_INSTR FOO(INT a b)", "ERA1913", null)]
+    [InlineData("#HPR_INSTR FOO(REF... a)", "ERA1913", null)]
+    [InlineData("#HPR_INSTR FOO(INT... a?)", "ERA1913", null)]
+    [InlineData("#HPR_INSTR FOO(INT... a, INT b)", "ERA1913", null)]
+    [InlineData("#HPR_INSTR FOO(FORM a, INT b)", "ERA1913", null)]
     [InlineData("#HPR_INSTR HPR_FOO()", "ERA1915", 12)]
     [InlineData("#HPR_INSTR PRINTL()", "ERA1917", 12)]
     [InlineData("#HPR_INSTR STRLENS()", "ERA1917", 12)]
@@ -361,6 +395,16 @@ public sealed class ExtensionDeclarationTests
         engine.PushEntryFrame(Function("API"));
         engine.Step(10_000);
         Assert.Contains("helped", Output(engine));
+    }
+
+    [Fact]
+    public void ExportedFunction_KeepsItsArgumentsInRelease()
+    {
+        const string Erb = "@SYSTEM_TITLE\nRETURN\n@API, ARG\n#HPR_EXPORT\nRETURN\n";
+
+        BytecodeModule module = CompileClean(Erb, options: new CompilerOptions { OptimizationProfile = BytecodeOptimizationProfile.Release }).Module;
+
+        Assert.Contains(module.StaticVariables, v => v.Name == "ARG@API");
     }
 
     [Theory]
