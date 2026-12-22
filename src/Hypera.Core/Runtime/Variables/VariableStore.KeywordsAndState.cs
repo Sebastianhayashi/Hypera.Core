@@ -377,6 +377,20 @@ public sealed partial class VariableStore
         return snapshot;
     }
 
+    internal EngineSaveSlotSnapshot? MemorySaveSlot(int saveSlot) => _memorySaves.GetValueOrDefault(saveSlot);
+
+    internal void SetMemorySaveSlot(int saveSlot, EngineSaveSlotSnapshot? snapshot)
+    {
+        if (snapshot is null)
+        {
+            _memorySaves.Remove(saveSlot);
+        }
+        else
+        {
+            _memorySaves[saveSlot] = snapshot;
+        }
+    }
+
     public bool TryLoadFromMemorySlot(int saveSlot)
     {
         if (!_memorySaves.TryGetValue(saveSlot, out EngineSaveSlotSnapshot? snapshot))

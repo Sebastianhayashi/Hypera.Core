@@ -16,6 +16,9 @@ public sealed class ReplayPlayer : IDisposable
 {
     private readonly ReplayTape _tape;
     private readonly ReplayPlaybackOptions _options;
+    private readonly Stack<(int Turn, Action Exchange)> _saveFileWrites = new();
+    private readonly Stack<(int Turn, Action Exchange)> _saveFileUndone = new();
+    private int _saveFileTurn;
     private readonly ReplayingBoundary _replayingBoundary;
     private readonly int _totalInputCount;
     private readonly bool _canSeekWithKeyframes;
@@ -119,6 +122,8 @@ public sealed class ReplayPlayer : IDisposable
         _pendingBoundaryDivergence = null;
         LastDivergence = null;
 
+        SeekSaveFiles(int.MinValue);
+        BeginSaveFileTurn(-1);
         AttachBoundaryToEngine(_engine);
 
         if (_tape.InitialSnapshotBytes.Length > 0)
@@ -304,6 +309,7 @@ public sealed class ReplayPlayer : IDisposable
         _eventCursor++;
         InputResponse response = nextEv.ToInputResponse(liveReq.GenerationId);
         _engine.SubmitInput(response);
+        BeginSaveFileTurn(_currentInputIndex);
         _currentInputIndex++;
 
         return AdvanceUntilInputOrStop();
@@ -421,6 +427,7 @@ public sealed class ReplayPlayer : IDisposable
                 continue;
             }
 
+            SeekSaveFiles(keyframe.InputIndex);
             _eventCursor = keyframe.EventCursor;
             _currentInputIndex = keyframe.InputIndex;
             _pendingBoundaryDivergence = null;
@@ -487,8 +494,38 @@ public sealed class ReplayPlayer : IDisposable
         DetachAndResumeLive();
     }
 
+    /// <summary>
+    /// Makes the save files what they were at <paramref name="inputIndex"/>, as far as the replay has been
+    /// there: it takes back later writes and redoes earlier ones that an earlier seek took back.
+    /// </summary>
+    private void SeekSaveFiles(int inputIndex)
+    {
+        while (_saveFileWrites.TryPeek(out (int Turn, Action Exchange) write) && write.Turn >= inputIndex)
+        {
+            write.Exchange();
+            _saveFileUndone.Push(_saveFileWrites.Pop());
+        }
+
+        while (_saveFileUndone.TryPeek(out (int Turn, Action Exchange) write) && write.Turn < inputIndex)
+        {
+            write.Exchange();
+            _saveFileWrites.Push(_saveFileUndone.Pop());
+        }
+    }
+
+    /// <summary>A turn that is played again writes its files itself.</summary>
+    private void BeginSaveFileTurn(int turn)
+    {
+        _saveFileTurn = turn;
+        while (_saveFileUndone.TryPeek(out (int Turn, Action Exchange) write) && write.Turn <= turn)
+        {
+            _saveFileUndone.Pop();
+        }
+    }
+
     private void AttachBoundaryToEngine(EmueraEngine engine)
     {
+        engine.SaveFileJournal = exchange => _saveFileWrites.Push((_saveFileTurn, exchange));
         engine.MaxUndoSteps = 0;
         engine.Boundary = _replayingBoundary;
         engine.HostEnvironment = _tape.Header.Environment ?? engine.HostEnvironment;
@@ -503,6 +540,7 @@ public sealed class ReplayPlayer : IDisposable
 
         _engine.MaxUndoSteps = _originalMaxUndoSteps;
         _engine.HostEnvironment = _originalEnvironment;
+        _engine.SaveFileJournal = null;
     }
 
     private ReplayStepResult AdvanceUntilInputOrStop()

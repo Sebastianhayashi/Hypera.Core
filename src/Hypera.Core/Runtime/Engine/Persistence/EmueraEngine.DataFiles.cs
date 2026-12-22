@@ -51,10 +51,12 @@ public sealed partial class EmueraEngine
         }
 
         byte[] payload = EraSaveSerializer.Save(snap, fmt);
+        KeepMemoryFile(_memoryVarDataFiles, name.Trim());
         _memoryVarDataFiles[name.Trim()] = payload;
         if (_writableStorage is not null)
         {
             string rel = _writableStorage.GetDatVirtualPath(name, isCharaVar: false);
+            KeepSaveFile(rel);
             _writableStorage.WriteAllBytes(rel, payload);
             RecordDiagnostic("IO", $"SAVEVAR '{name}' -> '{rel}'");
         }
@@ -142,10 +144,12 @@ public sealed partial class EmueraEngine
         }
 
         byte[] payload = EraSaveSerializer.Save(snap, fmt);
+        KeepMemoryFile(_memoryCharaDataFiles, name.Trim());
         _memoryCharaDataFiles[name.Trim()] = payload;
         if (_writableStorage is not null)
         {
             string rel = _writableStorage.GetDatVirtualPath(name, isCharaVar: true);
+            KeepSaveFile(rel);
             _writableStorage.WriteAllBytes(rel, payload);
             RecordDiagnostic("IO", $"SAVECHARA '{name}' -> '{rel}'");
         }
@@ -299,10 +303,12 @@ public sealed partial class EmueraEngine
                 }
             }
 
+            KeepMemoryFile(_memoryTextFiles, relPath);
             _memoryTextFiles[relPath] = content ?? string.Empty;
             if (_writableStorage is not null)
             {
                 Encoding enc = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+                KeepSaveFile(relPath);
                 _writableStorage.SaveText(relPath, content ?? string.Empty, enc);
                 RecordDiagnostic("IO", $"SAVETEXT -> '{relPath}' ({(content ?? string.Empty).Length:N0} chars)");
             }
@@ -405,11 +411,13 @@ public sealed partial class EmueraEngine
                 rel = "emuera.log";
             }
 
+            KeepMemoryFile(_memoryTextFiles, rel);
             _memoryTextFiles[rel] = content;
             if (_writableStorage is not null)
             {
                 var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
                 byte[] bytes = [.. utf8Bom.GetPreamble(), .. utf8Bom.GetBytes(content)];
+                KeepSaveFile(rel);
                 _writableStorage.WriteAllBytes(rel, bytes);
                 RecordDiagnostic("IO", $"OUTPUTLOG -> '{rel}'");
             }

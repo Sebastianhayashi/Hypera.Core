@@ -10,6 +10,7 @@ public sealed partial class EmueraEngine
     internal void SaveToSlot(int slotNo, string? description = null)
     {
         VariableStore vars = RequireVariableStore();
+        KeepMemorySlot(vars, slotNo);
         EngineSaveSlotSnapshot memSnap = vars.SaveToMemorySlot(slotNo, description);
 
         if (_writableStorage is not null)
@@ -19,6 +20,7 @@ public sealed partial class EmueraEngine
                 : Options.SystemSaveInBinary ? EraSaveFormat.Binary : EraSaveFormat.Text;
             var eraSnap = BuildEraSaveSnapshot(vars, memSnap.SaveText, EraSaveFileType.Normal, fmt);
             string relPath = _writableStorage.GetSaveSlotVirtualPath(slotNo, Options.UseSaveFolder);
+            KeepSaveFile(relPath);
             _writableStorage.WriteAllBytes(relPath, EraSaveSerializer.Save(eraSnap, fmt));
             RecordDiagnostic("IO", $"SAVEDATA slot {slotNo} -> '{relPath}'");
         }
@@ -90,12 +92,18 @@ public sealed partial class EmueraEngine
 
     internal void DeleteSaveSlot(int slotNo)
     {
-        FastVariables?.DeleteMemorySaveSlot(slotNo);
+        if (FastVariables is { } memory)
+        {
+            KeepMemorySlot(memory, slotNo);
+            memory.DeleteMemorySaveSlot(slotNo);
+        }
+
         if (_writableStorage is not null)
         {
             string relPath = _writableStorage.GetSaveSlotVirtualPath(slotNo, Options.UseSaveFolder);
             if (_writableStorage.FileExists(relPath))
             {
+                KeepSaveFile(relPath);
                 _writableStorage.DeleteFile(relPath);
                 RecordDiagnostic("IO", $"DELDATA slot {slotNo} -> '{relPath}'");
             }
@@ -110,11 +118,13 @@ public sealed partial class EmueraEngine
         EraSaveFormat fmt = Options.ZipSaveData
             ? EraSaveFormat.GZipBinary
             : Options.SystemSaveInBinary ? EraSaveFormat.Binary : EraSaveFormat.Text;
+        KeepMemoryGlobal();
         _memoryGlobalSnapshot = BuildEraSaveSnapshot(vars, string.Empty, EraSaveFileType.Global, fmt);
 
         if (_writableStorage is not null)
         {
             string rel = _writableStorage.GetGlobalSaveVirtualPath(Options.UseSaveFolder);
+            KeepSaveFile(rel);
             _writableStorage.WriteAllBytes(rel, EraSaveSerializer.Save(_memoryGlobalSnapshot, fmt));
             RecordDiagnostic("IO", $"SAVEGLOBAL -> '{rel}'");
         }
