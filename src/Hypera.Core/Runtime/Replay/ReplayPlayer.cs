@@ -726,6 +726,10 @@ public sealed class ReplayPlayer : IDisposable
                 ? new DateTime(ev.Int64Value, DateTimeKind.Unspecified)
                 : DateTime.UnixEpoch;
 
+        // A tape of format 1 holds no time for this, its recorder read the clock directly.
+        public DateTime ReadSaveTime() =>
+            _owner._tape.Header.FormatVersion < 2 ? SystemTimeProvider.Instance.GetLocalNow() : ReadLocalNow();
+
         public long ReadUnixTimeMilliseconds() =>
             _owner.TryConsumeBoundaryEvent(ReplayEventKind.UnixTimeMs, out ReplayEvent ev)
                 ? ev.Int64Value
