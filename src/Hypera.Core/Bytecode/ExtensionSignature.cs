@@ -31,7 +31,11 @@ public readonly record struct ExtensionParameter(ExtensionValueKind Kind, bool I
 /// </summary>
 /// <param name="Signature">The declared call shape.</param>
 /// <param name="IsUsed">The game's code uses the instruction directly; otherwise it is only declared.</param>
-public sealed record ExtensionImport(ExtensionSignature Signature, bool IsUsed);
+/// <param name="IsForm">
+/// The game writes the last argument as <c>FORM</c> text. It has no influence on which plugin fits. It is recorded
+/// because a package without source has no declarations left, and the side console still has to parse the line.
+/// </param>
+public sealed record ExtensionImport(ExtensionSignature Signature, bool IsUsed, bool IsForm = false);
 
 /// <summary>
 /// Call shape of an instruction that a game imports, or that a plugin provides.
