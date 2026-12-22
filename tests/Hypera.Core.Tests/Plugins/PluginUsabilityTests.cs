@@ -1,0 +1,79 @@
+using Hypera.Diagnostics;
+using Hypera.Localization;
+using Hypera.Plugins;
+using Xunit;
+using static Hypera.Tests.Plugins.PluginTestDirectory;
+
+namespace Hypera.Tests.Plugins;
+
+/// <summary>What somebody who writes a plugin without knowing the engine gets to read.</summary>
+public sealed class PluginUsabilityTests : IDisposable
+{
+    private static readonly string[] Languages = ["en", "ja", "zh-CN"];
+
+    private readonly PluginTestDirectory _dir = new();
+    private readonly LinkerTestKit _kit = new();
+    private int _folders;
+
+    public void Dispose()
+    {
+        _dir.Dispose();
+        _kit.Dispose();
+    }
+
+    private PluginLoadResult Open(string script, string? manifest = null, string? header = null)
+    {
+        string root = PluginTestDirectory.Plugin(
+            _dir.Root,
+            (++_folders).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            manifest ?? Manifest("a.b"),
+            script);
+        if (header is not null)
+        {
+            File.WriteAllText(Path.Combine(root, "ERB", "main.ERH"), header);
+        }
+
+        return PluginPackage.Open(root);
+    }
+
+    private static string Text(Diagnostic diagnostic, string language) =>
+        diagnostic.FormatMessage(HyperaLocalizer.Default, language);
+
+    [Theory]
+    [InlineData("RESULT = MONEYX + ARG", "MONEYX")]
+    [InlineData("MONEYX = 5", "MONEYX")]
+    [InlineData("MONEYX:1 += 5", "MONEYX")]
+    [InlineData("PRINTFORML {MONEYX}", "MONEYX")]
+    [InlineData("IF MONEYX > 1\nENDIF", "MONEYX")]
+    [InlineData("RESULT = CFLAG:MONEYX:1", "MONEYX")]
+    public void UnknownNameInPluginCode_IsAnErrorThatNamesGetVarAndSetVar(string line, string name)
+    {
+        PluginLoadResult result = Open($"@FADE_MAIN(ARG, ARG:1)\n{line}\n");
+
+        Assert.Null(result.Package);
+        Diagnostic error = Assert.Single(result.Problems, p => p.Severity == DiagnosticSeverity.Error);
+        Assert.EndsWith("main.ERB", error.FilePath, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, error.Span.StartLine);
+        foreach (string language in Languages)
+        {
+            string text = Text(error, language);
+            Assert.Contains($"GETVAR(\"{name}\")", text, StringComparison.Ordinal);
+            Assert.Contains("SETVAR", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void GameVariable_CanBeReadAndWrittenTheWayTheMessageSays()
+    {
+        PluginPackage plugin = _kit.Plugin(
+            "a.b",
+            "@ADD_MAIN\nSETVAR \"WALLET\", GETVAR(\"WALLET\") + 1\n",
+            ["ADD()=ADD_MAIN"]);
+        var host = LinkerTestKit.Game(
+            "@MAIN\nWALLET = 41\nADD\nPRINTFORML {WALLET}\nPRINTFORML {UNKNOWN_IN_UNUSED}\n@UNUSED\n",
+            header: "#DIM WALLET\n#DIM UNKNOWN_IN_UNUSED\n#HPR_INSTR ADD()\n",
+            plugins: [plugin]);
+
+        Assert.StartsWith("42\n", LinkerTestKit.Run(host).Replace("\r", ""), StringComparison.Ordinal);
+    }
+}

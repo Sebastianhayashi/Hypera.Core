@@ -212,7 +212,7 @@ public sealed partial class ErbProjectCompiler
         private bool TryEmitCompatiHeaderTrap(int prevDiagCount, int prevErrCount, SourceSpan span, bool allowReduceArgDefer = false)
         {
             bool canTrap = _options.CompatiErrorLine
-                || (allowReduceArgDefer && _options.ReduceArgumentOnLoad == ReduceArgumentOnLoadFlag.NO);
+                || (allowReduceArgDefer && _options.ReduceArgumentOnLoad == ReduceArgumentOnLoadFlag.NO && !_symbols.External.IsPluginUnit);
             if (!canTrap || _diagnostics.ErrorCount <= prevErrCount)
             {
                 return false;
@@ -266,7 +266,8 @@ public sealed partial class ErbProjectCompiler
             _module.MarkSourceLocation(line.FileId, line.LineNo);
 
             bool trapAny = _options.CompatiErrorLine;
-            bool deferNonForce = _options.ReduceArgumentOnLoad == ReduceArgumentOnLoadFlag.NO;
+            // A plugin has no old scripts to stay compatible with: its mistakes show when it is compiled.
+            bool deferNonForce = _options.ReduceArgumentOnLoad == ReduceArgumentOnLoadFlag.NO && !_symbols.External.IsPluginUnit;
             if (!trapAny && !deferNonForce)
             {
                 CompileStatementCore(ref index, line, trimmed, leadSkip, col1Based, lineSpan, out _);

@@ -64,6 +64,18 @@ public sealed partial class SymbolTable
 
     private readonly HashSet<(string Code, string Name, string File)> _reportedGameLookups = [];
 
+    internal void ReportUnknownName(string name, SourceSpan span, string? filePath, DiagnosticBag diagnostics) =>
+        diagnostics.ReportError(
+            "ERA1426",
+            External.IsPluginUnit
+                ? $"'{name}' is neither the plugin's own name nor built into the engine. A variable of the game is read with GETVAR(\"{name}\") and written with SETVAR."
+                : $"Unknown variable or identifier '{name}'.",
+            span,
+            filePath,
+            null,
+            [name],
+            External.IsPluginUnit ? "diag.ERA1426.Plugin" : null);
+
     /// <summary>
     /// Lists, for a plugin unit, a function that is looked for in the game when the code runs. A misspelt name can
     /// only be found this way.

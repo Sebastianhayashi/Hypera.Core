@@ -348,6 +348,7 @@ public sealed partial class ExpressionParser
         bool requireWritable = true,
         Action<UserFunctionSymbol>? onUserFunctionReferenced = null)
     {
+        int errorsBefore = diagnostics.ErrorCount;
         ExprNode expr = ParseExpression(
             stream, activeFunction, filePath, diagnostics, stopAtComma: true, stopAtAssign: true, onUserFunctionReferenced: onUserFunctionReferenced);
         VariableAccessExpr? varExpr = expr switch
@@ -360,6 +361,12 @@ public sealed partial class ExpressionParser
         };
         if (varExpr is null)
         {
+            // An unreadable name has been reported; that it is not a variable would be said twice.
+            if (diagnostics.ErrorCount > errorsBefore)
+            {
+                return null;
+            }
+
             diagnostics.ReportError("ERA1410", "Expected a variable reference.", expr.Span, filePath);
             return null;
         }

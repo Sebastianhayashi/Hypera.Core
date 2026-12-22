@@ -103,6 +103,7 @@
   "diag.ERA1424": "Expected function name after '{0}@'.",
   "diag.ERA1425": "Cannot resolve scoped variable '{0}@{1}' (target function or static variable not found).",
   "diag.ERA1426": "Unknown variable or identifier '{0}'.",
+  "diag.ERA1426.Plugin": "'{0}' is neither the plugin's own name nor built into the engine. A variable of the game is read with GETVAR(\"{0}\") and written with SETVAR.",
   "diag.ERA1427": "Too many subscripts on variable '{0}' (maximum 3).",
   "diag.ERA1428.2d": "2D character variable '{0}' requires all 3 subscripts (chara:dim1:dim2).",
   "diag.ERA1428.1d": "1D character variable '{0}' accepts at most 2 subscripts (chara:index).",
