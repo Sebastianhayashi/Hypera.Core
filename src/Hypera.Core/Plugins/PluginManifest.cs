@@ -41,6 +41,9 @@ public sealed record PluginManifest
     public int Priority { get; init; }
     public ImmutableArray<PluginInstruction> Instructions { get; init; } = [];
 
+    /// <summary>For problems that the code of the plugin shows later.</summary>
+    internal ManifestPositions Positions { get; init; } = ManifestPositions.Unknown;
+
     /// <summary>
     /// Parses and validates the bytes of <c>plugin.json</c>. <paramref name="problems"/> holds every error found,
     /// and a warning for each unknown field.
@@ -66,6 +69,8 @@ public sealed record PluginManifest
     {
         public ImmutableArray<Diagnostic>.Builder Problems { get; } = ImmutableArray.CreateBuilder<Diagnostic>();
 
+        private ManifestPositions _positions = ManifestPositions.Unknown;
+
         public PluginManifest? Read(ReadOnlyMemory<byte> utf8Json)
         {
             if (utf8Json.Span.StartsWith("\uFEFF"u8))
@@ -85,6 +90,7 @@ public sealed record PluginManifest
                 return null;
             }
 
+            _positions = new ManifestPositions(utf8Json.ToArray());
             try
             {
                 using var document = JsonDocument.Parse(utf8Json, new JsonDocumentOptions { MaxDepth = 8 });
@@ -93,7 +99,10 @@ public sealed record PluginManifest
             catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
                 // InvalidOperationException: an escaped lone surrogate surfaces only when the string is read.
-                Error("HPX1001", "plugin.json is not valid: {0}", ex.Message);
+                SourceSpan stopped = ex is JsonException { LineNumber: { } line, BytePositionInLine: { } column }
+                    ? _positions.Find(line, column)
+                    : _positions.Find(string.Empty);
+                Problems.Add(PluginProblems.Error("HPX1001", path, "plugin.json is not valid: {0}", ex.Message) with { Span = stopped });
                 return null;
             }
         }
@@ -162,6 +171,7 @@ public sealed record PluginManifest
                 Engine = new Version(engine[0], engine[1]),
                 Priority = priority,
                 Instructions = instructions,
+                Positions = _positions,
             };
         }
 
@@ -281,7 +291,7 @@ public sealed record PluginManifest
                 _ => "a required parameter cannot follow an optional one",
             };
             string at = string.Create(CultureInfo.InvariantCulture, $"{field}.params[{error.ParameterIndex}]");
-            Problems.Add(PluginProblems.Error("HPX1014", path, "Field '{0}': invalid parameter '{1}': {2}.", at, text, reason)
+            Add(at, PluginProblems.Error("HPX1014", path, "Field '{0}': invalid parameter '{1}': {2}.", at, text, reason)
                 with { MessageKey = $"diag.HPX1014.{error.Reason}" });
         }
 
@@ -296,7 +306,8 @@ public sealed record PluginManifest
                 string name = property.Name;
                 if (!seen.Add(name))
                 {
-                    Error("HPX1010", "Field '{0}' appears twice.", prefix + Shorten(name));
+                    string twice = prefix + Shorten(name);
+                    Add(twice, PluginProblems.Error("HPX1010", path, "Field '{0}' appears twice.", twice), atName: true);
                 }
                 else if (known.Contains(name))
                 {
@@ -304,7 +315,8 @@ public sealed record PluginManifest
                 }
                 else if (++unknown <= 16)
                 {
-                    Problems.Add(PluginProblems.Warning("HPX1016", path, "Unknown field '{0}' is ignored.", prefix + Shorten(name)));
+                    string ignored = prefix + Shorten(name);
+                    Add(ignored, PluginProblems.Warning("HPX1016", path, "Unknown field '{0}' is ignored.", ignored), atName: true);
                 }
             }
 
@@ -372,15 +384,19 @@ public sealed record PluginManifest
             return true;
         }
 
+        /// <summary>The first argument of a problem about one field is the path of that field.</summary>
         private void Error(string code, string format, params string[] args) =>
-            Problems.Add(PluginProblems.Error(code, path, format, args));
+            Add(args[0], PluginProblems.Error(code, path, format, args));
+
+        private void Add(string field, Diagnostic problem, bool atName = false) =>
+            Problems.Add(problem with { Span = _positions.Find(field, atName) });
 
         private void TypeError(string field, string key, string expected) =>
-            Problems.Add(PluginProblems.Error("HPX1003", path, "Field '{0}' must be {1}.", field, expected)
+            Add(field, PluginProblems.Error("HPX1003", path, "Field '{0}' must be {1}.", field, expected)
                 with { MessageKey = $"diag.HPX1003.{key}" });
 
         private void Invalid(string key, string reason) =>
-            Problems.Add(PluginProblems.Error("HPX1001", path, "plugin.json is not valid: {0}", reason)
+            Add(string.Empty, PluginProblems.Error("HPX1001", path, "plugin.json is not valid: {0}", reason)
                 with { MessageKey = $"diag.HPX1001.{key}" });
 
         private static string Shorten(string text) => text.Length <= 64 ? text : text[..64];
