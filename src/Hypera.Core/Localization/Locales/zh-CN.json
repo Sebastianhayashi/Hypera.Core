@@ -8,6 +8,7 @@
   "diag.severity.warning": "警告",
   "diag.severity.error": "错误",
   "diag.runtime_argument_out_of_range": "{0}：第 {1} 个参数必须在 {2} 到 {3} 之间，实际为 {4}。",
+  "diag.replay_older_start_state": "这个回放从旧版本 Hypera 保存的存档状态开始，因此无法播放。",
   "diag.savestate_older_version": "此即时存档（.hss 格式 {0}）由旧版 Hypera 制作，无法读取（本版本读取格式 {1}）。",
   "diag.compile_failed": "编译失败，共 {0} 个错误。首个错误: {1}",
   "diag.compile_failed_count": "编译失败，共 {0} 条诊断。",
