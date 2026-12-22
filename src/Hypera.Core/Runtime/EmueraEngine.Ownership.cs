@@ -238,6 +238,31 @@ public sealed partial class EmueraEngine
         return RunningPlugin is null || Graphics.IsCreated(id) ? id : CreateCanvasId(number);
     }
 
+    /// <summary><c>GSAVE</c>: a plugin's numbered pictures are files of its own, and are remembered apart.</summary>
+    internal bool SaveImage(int canvasId, long number)
+    {
+        (int key, string file) = NumberedImage((int)number);
+        return Graphics.Save(canvasId, (int)number, key, file);
+    }
+
+    /// <summary><c>GLOAD</c>.</summary>
+    internal bool LoadImage(int canvasId, long number)
+    {
+        (int key, string file) = NumberedImage((int)number);
+        return Graphics.Load(canvasId, key, file);
+    }
+
+    // What names a numbered picture in memory is made like a canvas id, so that a save state treats both the same.
+    private (int Key, string File) NumberedImage(int number)
+    {
+        if (Module.Linked is not null && RunningPlugin is { } plugin)
+        {
+            return (PluginCanvasId(plugin.Index, number), $"{plugin.Id}-img{number:D4}.png");
+        }
+
+        return (Module.Linked is null ? number : GameCanvasId(number), $"img{number:D4}.png");
+    }
+
     // The game cannot reach a plugin's canvas by guessing its id.
     private int GameCanvasId(int number) =>
         (long)number - NoCanvas - 1 is >= 0 and long index && index < _pluginCanvases.Count ? NoCanvas : number;
@@ -351,7 +376,12 @@ public sealed partial class EmueraEngine
         var graphics = new GraphicsSaveStateSnapshot
         {
             Surfaces = [.. payload.Graphics.Surfaces.Where(s => Id(s.Id) != NoCanvas).Select(s => s.WithId(Id(s.Id)))],
-            MemorySavedImages = payload.Graphics.MemorySavedImages,
+            MemorySavedImages =
+            [
+                .. payload.Graphics.MemorySavedImages
+                    .Where(i => Id(i.Key) != NoCanvas)
+                    .Select(i => KeyValuePair.Create(Id(i.Key), i.Value)),
+            ],
         };
         var console = payload.Console with
         {

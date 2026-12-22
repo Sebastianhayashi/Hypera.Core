@@ -120,9 +120,9 @@ internal static partial class VmBuiltinExecutor
                     w.HasArg(4) ? (int)w.GetInt(4) : null,
                     w.HasArg(5) ? (int)w.GetInt(5) : null) ? 1L : 0L;
             case BuiltinMethodKind.GSAVE:
-                return engine.Graphics.Save(engine.CanvasId(w.GetInt(0)), (int)w.GetInt(1)) ? 1L : 0L;
+                return engine.SaveImage(engine.CanvasId(w.GetInt(0)), w.GetInt(1)) ? 1L : 0L;
             case BuiltinMethodKind.GLOAD:
-                return engine.Graphics.Load(engine.CreateCanvasId(w.GetInt(0)), (int)w.GetInt(1)) ? 1L : 0L;
+                return engine.LoadImage(engine.CreateCanvasId(w.GetInt(0)), w.GetInt(1)) ? 1L : 0L;
             case BuiltinMethodKind.GSETCOLOR:
                 return engine.Graphics.SetColor(engine.CanvasId(w.GetInt(0)), (uint)w.GetInt(1), (int)w.GetInt(2), (int)w.GetInt(3)) ? 1L : 0L;
             case BuiltinMethodKind.GGETCOLOR:

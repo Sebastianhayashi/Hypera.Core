@@ -472,6 +472,64 @@ public sealed class PluginObjectTests : IDisposable
     }
 
     [Fact]
+    public void NumberedPictures_OfAPlugin_AreItsOwn_InFilesAndInASaveState()
+    {
+        PluginPackage alice = _kit.Plugin(
+            Alice,
+            """
+            @H(OP)
+            #DIM OP
+            IF OP == 0
+                GCREATE 1, 5, 5
+                PRINTFORML {GLOAD(2, 1)} {GSAVE(1, 1)}
+            ELSE
+                PRINTFORML {GLOAD(2, 1)} {GWIDTH(2)}
+            ENDIF
+            """,
+            ["ACT_A(INT op)=H"]);
+        const string Script = """
+            @MAIN
+            GCREATE 1, 3, 3
+            PRINTFORML {GSAVE(1, 1)}
+            ACT_A 0
+            INPUT
+            PRINTFORML {GLOAD(2, 1)} {GWIDTH(2)}
+            ACT_A 1
+            """;
+        var storage = new InMemoryWritableStorage();
+        using HyperaGameHost first = Game(Script, Instructions, [alice]);
+        first.Engine.ConfigureWritableStorage(storage);
+        Start(first);
+        Assert.EndsWith("1\n0 1\n", Output(first.Engine));
+        Assert.True(storage.FileExists("img0001.png") && storage.FileExists("alice.one-img0001.png"));
+        byte[] saved = first.Engine.ExportSaveState();
+
+        // Without the files, what the state remembers is all there is.
+        using HyperaGameHost second = Game(Script, Instructions, [alice]);
+        Assert.True(second.Engine.ImportSaveState(saved).Succeeded);
+        Answer(second.Engine, 0);
+        Assert.EndsWith("1 3\n1 5\n", Output(second.Engine));
+
+        using HyperaGameHost without = Game(Script, Instructions, []);
+        Assert.True(without.Engine.ImportSaveState(saved).Succeeded);
+        Assert.Single(without.Engine.CaptureSaveState().RequirePayload().Graphics.MemorySavedImages);
+    }
+
+    // What a guide can tell a plugin author to ask about something that the game hands over.
+    [Fact]
+    public void SizeQuestions_SeeTheGamesObject_AndAnswerClearlyWhenThereIsNone()
+    {
+        const string Ask = "PRINTFORML {GWIDTH(1)} {SPRITEWIDTH(\"s\")} {MAP_SIZE(\"m\")} {DT_ROW_LENGTH(\"t\")} [%XML_TOSTR(\"x\")%] [%XML_TOSTR(0)%]\n";
+        PluginPackage alice = _kit.Plugin(Alice, "@H\n" + Ask, ["GO()=H"]);
+        using HyperaGameHost host = Game(
+            "@MAIN\nGO\nGCREATE 1, 4, 4\nSPRITECREATE \"s\", 1\nMAP_CREATE \"m\"\nDT_CREATE \"t\"\nXML_DOCUMENT \"x\", \"<a/>\"\nXML_DOCUMENT 0, \"<b/>\"\nGO\n",
+            "#HPR_INSTR GO()\n",
+            [alice]);
+
+        Assert.Equal("0 0 -1 -1 [] []\n4 4 0 0 [<a />] [<b />]\n", Run(host));
+    }
+
+    [Fact]
     public void AStateWithoutPluginObjects_HasNoOwnerSection()
     {
         PluginPackage alice = _kit.Plugin(Alice, "@H\nPRINTL a\n", ["GO()=H"]);
