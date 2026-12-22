@@ -140,7 +140,7 @@ public sealed class PluginPackage
                 bool isManifest = current.Depth == 0 && entry.Name.Equals(PluginManifest.FileName, StringComparison.OrdinalIgnoreCase);
                 bool isScriptRoot = current.Depth == 0
                     && entry is DirectoryInfo
-                    && (entry.Name.Equals("ERB", StringComparison.OrdinalIgnoreCase) || entry.Name.Equals("ERH", StringComparison.OrdinalIgnoreCase));
+                    && entry.Name.Equals("ERB", StringComparison.OrdinalIgnoreCase);
                 bool isScript = entry is FileInfo && PluginLimits.IsScriptPath(path);
                 bool isScriptDirectory = entry is DirectoryInfo && (current.Depth > 0 ? entry.Name[0] != '.' : isScriptRoot);
                 if (!isManifest && !isScript && !isScriptDirectory)

@@ -400,7 +400,7 @@
   "diag.HPX1126": "'{0}': parameter {1} of handler '@{2}' cannot receive {3}.",
   "diag.HPX1127": "'{0}': parameter {1} of handler '@{2}' can be left out by a caller, so it needs a default and cannot be REF.",
   "diag.HPX1128": "'{0}': handler '@{1}' receives at most {2} argument(s); further ones are dropped.",
-  "diag.HPX1130": "The plugin provides '{0}' and also declares it; call the handler function directly.",
+  "diag.HPX1130": "The plugin provides '{0}' and also declares it; call the handler function directly. An ERH that declares it for game authors does not belong in ERB/; keep it outside, for example in include/.",
   "diag.HPX1131": "'{0}' is a CHARADATA variable; plugins cannot declare those.",
   "diag.HPX1132": "'{0}' uses the prefix HPR_, which is reserved for the engine.",
   "diag.HPX1133": "'{0}' is built into this engine; only older game packages can still use this plugin for it.",

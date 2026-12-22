@@ -21,7 +21,7 @@ internal static class PluginValidator
         {
             if (provided.Contains(import.Signature.Name))
             {
-                problems.Add(PluginProblems.Error("HPX1130", location, "The plugin provides '{0}' and also declares it; call the handler function directly.", import.Signature.Name));
+                problems.Add(PluginProblems.Error("HPX1130", location, "The plugin provides '{0}' and also declares it; call the handler function directly. An ERH that declares it for game authors does not belong in ERB/; keep it outside, for example in include/.", import.Signature.Name));
             }
         }
 

@@ -137,4 +137,28 @@ public sealed class PluginUsabilityTests : IDisposable
         Assert.Equal(3, warning.Span.StartLine);
         Assert.All(Languages, language => Assert.Contains("HPR_HASINSTR(\"PRINTLL\")", Text(warning, language), StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void OnlyTheManifestAndErbBelongToThePlugin()
+    {
+        string root = PluginTestDirectory.Plugin(_dir.Root, "p", Manifest("a.b"));
+        foreach (string folder in (string[])["include", "ERH", "docs"])
+        {
+            Directory.CreateDirectory(Path.Combine(root, folder));
+            File.WriteAllText(Path.Combine(root, folder, "for-games.ERH"), "#HPR_INSTR FADE(INT color, INT ms?)\n");
+        }
+
+        File.WriteAllText(Path.Combine(root, "notes.ERB"), "not a script at all(");
+
+        PluginLoadResult clean = PluginPackage.Open(root);
+        Assert.Empty(clean.Problems);
+        string hpx = Path.Combine(_dir.Root, "p.hpx");
+        Assert.NotNull(PluginPackageWriter.Pack(root, hpx).Package);
+        Assert.Equal(clean.Package!.Fingerprint, PluginPackage.Open(hpx).Package!.Fingerprint);
+
+        File.Copy(Path.Combine(root, "include", "for-games.ERH"), Path.Combine(root, "ERB", "for-games.ERH"));
+
+        Diagnostic error = Assert.Single(PluginPackage.Open(root).Problems, p => p.Code == "HPX1130");
+        Assert.All(Languages, language => Assert.Contains("include/", Text(error, language), StringComparison.Ordinal));
+    }
 }
