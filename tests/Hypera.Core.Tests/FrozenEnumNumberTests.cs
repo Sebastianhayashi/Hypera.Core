@@ -32,6 +32,7 @@ public sealed class FrozenEnumNumberTests
         typeof(FormatStr1PrintKind), typeof(StrFormFormatFlags), typeof(VariableSlotOrigin), typeof(SystemPhaseKind),
         typeof(AudioSubOp), typeof(BytecodeModuleFlags), typeof(VariableValueKind), typeof(VariableScopeKind),
         typeof(EventDirectiveFlags), typeof(SifBlankLineBehavior), typeof(DisplayWarningFlag),
+        typeof(TextDrawingMode), typeof(ReduceArgumentOnLoadFlag), typeof(TextEditorType), typeof(UseLanguage),
         typeof(ExtensionValueKind), typeof(FunctionAttributes),
         // Save states (.hss); InputRequestKind and WaitInputFlags are also used by bytecode
         typeof(VariableSlotStorageEncoding), typeof(BoundRefTargetKind), typeof(SystemFlowState),
