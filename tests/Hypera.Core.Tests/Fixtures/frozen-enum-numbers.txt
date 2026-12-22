@@ -1022,3 +1022,11 @@ ReplayEventKind, WebSocketFrame, 130
 BoundarySkipKind, MouseSkip, 0
 BoundarySkipKind, MessageSkip, 1
 BoundarySkipKind, MessageOrMouseSkip, 2
+ExtensionValueKind, None, 0
+ExtensionValueKind, Int, 1
+ExtensionValueKind, Str, 2
+ExtensionValueKind, IntRef, 3
+ExtensionValueKind, StrRef, 4
+FunctionAttributes, None, 0
+FunctionAttributes, Exported, 1
+FunctionAttributes, BodyOmitted, 2
