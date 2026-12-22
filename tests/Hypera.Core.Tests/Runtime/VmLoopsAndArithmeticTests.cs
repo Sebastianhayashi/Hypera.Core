@@ -19,17 +19,17 @@ public sealed class VmLoopsAndArithmeticTests
     }
 
     [Fact]
-    public void OneMillionIteration_TightForStepLoop_ExecutesInMilliseconds()
+    public void TightForStepLoop_TakesTimeInProportionToItsIterations()
     {
         int flagSlot = TestModuleBuilder.BuiltinSlot("FLAG");
         var mb = new TestModuleBuilder();
 
-        mb.AddFunction("BENCH_1M", b =>
+        Action<TestModuleBuilder> Loop(long iterations) => b =>
         {
             // r0 = sum (0), r1 = counter (1), r2 = limit (1_000_001 half-open), r3 = step (1), r4 = idx0 (0)
             b.Emit(Instruction.FromWideImmediate(OpCode.LoadIntImm, a: 0, wideImmediate: 0));
             b.Emit(Instruction.FromWideImmediate(OpCode.LoadIntImm, a: 1, wideImmediate: 1));
-            b.Emit(Instruction.FromWideImmediate(OpCode.LoadIntImm, a: 2, wideImmediate: 1_000_001));
+            b.Emit(Instruction.FromWideImmediate(OpCode.LoadIntImm, a: 2, wideImmediate: iterations + 1));
             b.Emit(Instruction.FromWideImmediate(OpCode.LoadIntImm, a: 3, wideImmediate: 1));
             b.Emit(Instruction.FromWideImmediate(OpCode.LoadIntImm, a: 4, wideImmediate: 0));
 
@@ -42,28 +42,50 @@ public sealed class VmLoopsAndArithmeticTests
 
             b.Emit(Instruction.Reg2(OpCode.StoreStaticInt1D, a: 0, b: 4, immediate: flagSlot));
             b.Emit(Instruction.Reg1(OpCode.ReturnInt, a: 0));
-        }, intRegs: 8, strRegs: 2);
+        };
+        mb.AddFunction("BENCH_100K", Loop(100_000), intRegs: 8, strRegs: 2);
+        mb.AddFunction("BENCH_1M", Loop(1_000_000), intRegs: 8, strRegs: 2);
 
         using EmueraEngine engine = mb.BuildEngine();
-        FunctionDescriptor fn = engine.Module.Functions[0];
+        FunctionDescriptor small = engine.Module.Functions[0];
+        FunctionDescriptor fn = engine.Module.Functions[1];
 
         // JIT warmup pass
         engine.PushEntryFrame(fn);
         Assert.Equal(EngineStepStatus.Completed, engine.Step(maxInstructions: 10_000_000));
         Assert.Equal(500_000_500_000L, engine.FastVariables!.Result);
 
-        // Timed 1,000,000-iteration benchmark pass
-        var sw = Stopwatch.StartNew();
-        engine.PushEntryFrame(fn);
-        EngineStepStatus status = engine.Step(maxInstructions: 10_000_000);
-        sw.Stop();
+        // A limit in milliseconds says more about the machine than about the loop, so ten runs of a tenth of the
+        // iterations are compared with one run of all of them. Both take about as long unless a later iteration
+        // costs more than an early one.
+        TimeSpan Time(FunctionDescriptor function, int times)
+        {
+            var sw = Stopwatch.StartNew();
+            for (int i = 0; i < times; i++)
+            {
+                engine.PushEntryFrame(function);
+                Assert.Equal(EngineStepStatus.Completed, engine.Step(maxInstructions: 10_000_000));
+            }
 
-        _output.WriteLine($"1,000,000-iteration tight ForStep loop completed in {sw.Elapsed.TotalMilliseconds:F3} ms");
+            sw.Stop();
+            return sw.Elapsed;
+        }
 
-        Assert.Equal(EngineStepStatus.Completed, status);
+        TimeSpan bestTenths = TimeSpan.MaxValue;
+        TimeSpan bestWhole = TimeSpan.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            TimeSpan once = Time(small, 10);
+            bestTenths = once < bestTenths ? once : bestTenths;
+            once = Time(fn, 1);
+            bestWhole = once < bestWhole ? once : bestWhole;
+        }
+
+        _output.WriteLine($"10 x 100,000 iterations {bestTenths.TotalMilliseconds:F3} ms, 1,000,000 iterations {bestWhole.TotalMilliseconds:F3} ms");
+
         Assert.Equal(500_000_500_000L, engine.FastVariables.Result);
         Assert.Equal(500_000_500_000L, engine.FastVariables.GetInt("FLAG", 0));
-        Assert.True(sw.Elapsed.TotalMilliseconds < 500.0, $"Expected millisecond execution, got {sw.Elapsed.TotalMilliseconds:F2} ms");
+        Assert.True(bestWhole < bestTenths * 4, $"{bestTenths.TotalMilliseconds} ms for 10 x 100,000, {bestWhole.TotalMilliseconds} ms for 1,000,000");
     }
 
     [Fact]
