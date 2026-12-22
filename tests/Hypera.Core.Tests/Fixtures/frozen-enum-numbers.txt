@@ -1,4 +1,4 @@
-# Numbers that are written into .heb, .hss and .hrp files. Columns: enum, member, number.
+# Numbers that are written into .heb, .hss and .hrep files. Columns: enum, member, number.
 # Never change or delete a line. New members get a new number and a new line.
 OpCode, Nop, 0
 OpCode, Halt, 1

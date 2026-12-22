@@ -4,7 +4,7 @@ using Hypera.Runtime;
 using Hypera.Tests.Compiler;
 using Xunit;
 
-namespace Hypera.Core.Tests;
+namespace Hypera.Tests;
 
 public sealed class UnimplementedOpCodeTests
 {

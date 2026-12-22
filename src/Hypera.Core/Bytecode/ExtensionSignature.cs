@@ -49,6 +49,11 @@ public sealed record ExtensionSignature(
     public bool CanBeServedBy(ExtensionSignature provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
+        if ((IsVariadic && DeclaredCount == 0) || (provider.IsVariadic && provider.DeclaredCount == 0))
+        {
+            return false; // Malformed: there is no parameter to repeat.
+        }
+
         if (!string.Equals(Name, provider.Name, StringComparison.OrdinalIgnoreCase)
             || ReturnKind != provider.ReturnKind
             || MinArguments < provider.MinArguments

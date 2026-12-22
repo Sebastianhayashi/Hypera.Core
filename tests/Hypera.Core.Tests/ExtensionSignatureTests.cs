@@ -4,7 +4,7 @@ using System.Linq;
 using Hypera.Bytecode;
 using Xunit;
 
-namespace Hypera.Core.Tests;
+namespace Hypera.Tests;
 
 public sealed class ExtensionSignatureTests
 {
@@ -79,6 +79,15 @@ public sealed class ExtensionSignatureTests
     [InlineData("INT", "STR")]
     public void CanBeServedBy_RejectsDifferentReturnKind(string declared, string provided) =>
         Assert.False(Sig("", declared).CanBeServedBy(Sig("", provided)));
+
+    [Fact]
+    public void CanBeServedBy_RejectsVariadicWithNothingToRepeat()
+    {
+        var broken = new ExtensionSignature("FADE", ExtensionValueKind.None, [], true);
+
+        Assert.False(broken.CanBeServedBy(Sig("INT...")));
+        Assert.False(Sig("INT").CanBeServedBy(broken));
+    }
 
     [Fact]
     public void CanBeServedBy_IgnoresNameCaseAndParameterNames()

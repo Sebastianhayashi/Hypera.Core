@@ -14,12 +14,12 @@ using Hypera.Runtime;
 using Hypera.Runtime.Determinism;
 using Xunit;
 
-namespace Hypera.Core.Tests;
+namespace Hypera.Tests;
 
 public sealed class FrozenEnumNumberTests
 {
     private const string Why =
-        "These numbers are written into published .heb, .hss and .hrp files. Published packages do not contain " +
+        "These numbers are written into published .heb, .hss and .hrep files. Published packages do not contain " +
         "source code, so players cannot recompile them: a changed, removed or reused number silently breaks " +
         "their games and saves. Keep every existing number. Give a new member a number that was never used " +
         "and add one line for it to Fixtures/frozen-enum-numbers.txt.";
@@ -38,7 +38,7 @@ public sealed class FrozenEnumNumberTests
         typeof(EngineStepStatus), typeof(InputRequestKind), typeof(WaitInputFlags), typeof(FontStyleFlags),
         typeof(TextAlignment), typeof(PixelSamplingMode), typeof(ConsolePartKind), typeof(DivDisplayMode),
         typeof(GraphicsDashStyle), typeof(GraphicsDashCap),
-        // Replays (.hrp)
+        // Replays (.hrep)
         typeof(ReplayFormatFlags), typeof(ReplayEventKind), typeof(BoundarySkipKind),
     ];
 
