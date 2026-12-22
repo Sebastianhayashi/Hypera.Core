@@ -336,43 +336,28 @@ public sealed partial class SymbolTable
     [GeneratedRegex(@"^ABLUP\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AblUpFuncRegex();
 
-    public static bool IsEventFunctionName(string name, bool ignoreCase)
-    {
-        StringComparison cmp = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return name.Equals("EVENTFIRST", cmp)
-            || name.Equals("EVENTTRAIN", cmp)
-            || name.Equals("EVENTSHOP", cmp)
-            || name.Equals("EVENTBUY", cmp)
-            || name.Equals("EVENTCOM", cmp)
-            || name.Equals("EVENTTURNEND", cmp)
-            || name.Equals("EVENTCOMEND", cmp)
-            || name.Equals("EVENTEND", cmp)
-            || name.Equals("EVENTLOAD", cmp);
-    }
+    // Both lists are frozen for published games: the engine calls a function of such a name by itself, and a game
+    // that was compiled without the name has a function of its own there. FrozenDefaultsTests pins them.
+    private static readonly string[] EventFunctionNames =
+    [
+        "EVENTFIRST", "EVENTTRAIN", "EVENTSHOP", "EVENTBUY", "EVENTCOM", "EVENTTURNEND", "EVENTCOMEND", "EVENTEND",
+        "EVENTLOAD",
+    ];
+
+    private static readonly string[] SystemFunctionNames =
+    [
+        "SHOW_STATUS", "SHOW_USERCOM", "USERCOM", "SOURCE_CHECK", "CALLTRAINEND", "SHOW_JUEL", "SHOW_ABLUP_SELECT",
+        "USERABLUP", "SHOW_SHOP", "SAVEINFO", "USERSHOP", "TITLE_LOADGAME", "SYSTEM_AUTOSAVE", "SYSTEM_TITLE",
+        "SYSTEM_LOADEND",
+    ];
+
+    public static bool IsEventFunctionName(string name, bool ignoreCase) =>
+        EventFunctionNames.Contains(name, ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public static bool IsSystemFunctionName(string name, bool ignoreCase)
     {
-        if (IsEventFunctionName(name, ignoreCase))
-        {
-            return true;
-        }
-
-        StringComparison cmp = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (name.Equals("SHOW_STATUS", cmp)
-            || name.Equals("SHOW_USERCOM", cmp)
-            || name.Equals("USERCOM", cmp)
-            || name.Equals("SOURCE_CHECK", cmp)
-            || name.Equals("CALLTRAINEND", cmp)
-            || name.Equals("SHOW_JUEL", cmp)
-            || name.Equals("SHOW_ABLUP_SELECT", cmp)
-            || name.Equals("USERABLUP", cmp)
-            || name.Equals("SHOW_SHOP", cmp)
-            || name.Equals("SAVEINFO", cmp)
-            || name.Equals("USERSHOP", cmp)
-            || name.Equals("TITLE_LOADGAME", cmp)
-            || name.Equals("SYSTEM_AUTOSAVE", cmp)
-            || name.Equals("SYSTEM_TITLE", cmp)
-            || name.Equals("SYSTEM_LOADEND", cmp))
+        if (IsEventFunctionName(name, ignoreCase)
+            || SystemFunctionNames.Contains(name, ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
         {
             return true;
         }
