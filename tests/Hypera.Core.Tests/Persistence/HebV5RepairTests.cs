@@ -128,7 +128,7 @@ public sealed class HebV5RepairTests : IDisposable
     {
         BytecodeModule module = Compile(
             $"@SYSTEM_TITLE\n{statement}\nQUIT\n@CLAMP2(X)\n#FUNCTION\n#DIM X\nRETURNF X * 2\n",
-            "#DEFINE VIAMACRO CLAMP2(5)\n",
+            statement.Contains("VIAMACRO", StringComparison.Ordinal) ? "#DEFINE VIAMACRO CLAMP2(5)\n" : null,
             CompilerOptions.Default with { IgnoreUncalledFunction = true });
 
         Assert.StartsWith("10\n", Run(Reload(module)));
