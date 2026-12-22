@@ -20,10 +20,9 @@ public sealed class SharedFontTests
         return engine;
     }
 
-    [Fact]
-    public void EnginesWithTheSameFontFile_HoldOneCopyUntilTheLastEnds()
+    /// <summary>A real font file that no other test holds, because of the bytes at its end.</summary>
+    private static (MemoryTestVfs Vfs, byte[] Font) GameWithItsOwnFont()
     {
-        // A real font file that no other test holds, because of the bytes at its end.
         using SKStreamAsset stream = SKTypeface.Default.OpenStream(out _);
         byte[] original = new byte[stream.Length];
         Assert.Equal(original.Length, stream.Read(original, original.Length));
@@ -32,7 +31,13 @@ public sealed class SharedFontTests
         var vfs = new MemoryTestVfs();
         vfs.AddFile(original.AsSpan().StartsWith("ttcf"u8) ? "font/shipped.ttc" : "font/shipped.ttf", font);
         vfs.AddFile("ERB/SYSTEM.ERB", "@SYSTEM_TITLE\nSETFONT \"shipped\"\nPRINTL Hello\nINPUT\n");
+        return (vfs, font);
+    }
 
+    [Fact]
+    public void EnginesWithTheSameFontFile_HoldOneCopyUntilTheLastEnds()
+    {
+        (MemoryTestVfs vfs, byte[] font) = GameWithItsOwnFont();
         EmueraEngine first = Start(vfs);
         EmueraEngine second = Start(vfs);
 
@@ -42,6 +47,32 @@ public sealed class SharedFontTests
         Assert.Equal(2, SharedFontData.UsersOf(font));
         second.Dispose();
         Assert.Equal(0, SharedFontData.UsersOf(font));
+    }
+
+    [Fact]
+    public void LoadThatIsCancelledAfterTheEngineWasBuilt_GivesItsFontsBack()
+    {
+        (MemoryTestVfs vfs, byte[] font) = GameWithItsOwnFont();
+        using var cancel = new CancellationTokenSource();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => EmueraEngine.LoadFromVfs(vfs, new HyperaGameLoadOptions
+        {
+            CancellationToken = cancel.Token,
+            Progress = new At(96, cancel.Cancel),
+        }));
+
+        Assert.Equal(0, SharedFontData.UsersOf(font));
+    }
+
+    private sealed class At(int percent, Action reached) : IProgress<GameLoadProgress>
+    {
+        public void Report(GameLoadProgress value)
+        {
+            if (value.Percent == percent)
+            {
+                reached();
+            }
+        }
     }
 
     [Fact]
