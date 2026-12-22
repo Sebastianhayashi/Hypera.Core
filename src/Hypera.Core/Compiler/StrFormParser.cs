@@ -13,12 +13,6 @@ namespace Hypera.Compiler;
 /// </summary>
 public sealed class StrFormParser
 {
-    /// <summary>
-    /// The message key of a bare <c>%%</c>. A script compiler reports it where it is written and does not put it
-    /// off until the line runs, unless the game's settings ask to run past lines that cannot be read.
-    /// </summary>
-    internal const string PercentSignKey = "diag.ERA1302.percent";
-
     private readonly SymbolTable _symbols;
     private readonly ExpressionParser _expressionParser;
 
@@ -217,7 +211,7 @@ public sealed class StrFormParser
                                 filePath,
                                 null,
                                 [expectInt ? "{}" : "%%"],
-                                expectInt ? null : PercentSignKey);
+                                expectInt ? null : "diag.ERA1302.percent");
                             break;
                         }
 
