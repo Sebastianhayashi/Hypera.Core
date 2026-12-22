@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.Text;
 using Hypera.Bytecode;
@@ -190,7 +191,7 @@ internal static partial class VmBuiltinExecutor
                 string pat = w.GetStr(0);
                 if (string.IsNullOrEmpty(pat))
                 {
-                    throw new ArgumentException("GETLINESTR pattern cannot be empty.");
+                    throw new ArgumentException(EngineText.Of("diag.runtime.getlinestr_empty"));
                 }
 
                 return engine.BuildLineString(pat);

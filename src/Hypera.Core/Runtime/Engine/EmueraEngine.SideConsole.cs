@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.Text;
 using Hypera.Bytecode;
@@ -16,6 +17,7 @@ public sealed partial class EmueraEngine
         int maxInstructions = 200_000,
         bool captureUndoCheckpoint = true)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         Compiler.RuntimeDynamicCompiler compiler = DynamicEvaluator as Compiler.RuntimeDynamicCompiler
             ?? new Compiler.RuntimeDynamicCompiler(Module);
@@ -116,7 +118,7 @@ public sealed partial class EmueraEngine
                 {
                     UnwindTransientFrames(savedCallDepth, savedEventDepth, savedStatus, savedPendingInput, savedPendingMeta, savedFault, savedRestartRequested);
                     string partialOut = CaptureAppendedConsoleText(beforeLineCount);
-                    RecordDiagnostic("EVAL", "Side console block interrupted by interactive wait (INPUT/WAIT/TWAIT).", includeCallerLocation: false);
+                    RecordDiagnostic("EVAL", EngineText.Of("diag.runtime.side_console_interrupted"), includeCallerLocation: false);
                     NotifyRedrawFlush();
                     return new SideConsoleExecutionResult(
                         Success: false,
@@ -126,7 +128,7 @@ public sealed partial class EmueraEngine
                         ResultStr: FastVariables?.Results,
                         UndoCheckpointCaptured: undoCaptured,
                         InterruptedByInteractiveOrFlow: true,
-                        ErrorMessage: "Interactive wait instructions (INPUT/WAIT/TWAIT/ONEINPUT) cannot suspend inside the Side Console; execution was safely aborted and game state restored.",
+                        ErrorMessage: EngineText.Of("diag.runtime.side_console_wait"),
                         Diagnostics: diags);
                 }
 
@@ -136,7 +138,7 @@ public sealed partial class EmueraEngine
                     FlushPendingLine();
                     NotifyRedrawFlush();
                     string flowOut = CaptureAppendedConsoleText(beforeLineCount);
-                    RecordDiagnostic("EVAL", "Side console block triggered system flow transition (BEGIN/QUIT).", includeCallerLocation: false);
+                    RecordDiagnostic("EVAL", EngineText.Of("diag.runtime.side_console_flow"), includeCallerLocation: false);
                     return new SideConsoleExecutionResult(
                         Success: true,
                         ExecutedAsBlock: true,
@@ -159,7 +161,7 @@ public sealed partial class EmueraEngine
             {
                 UnwindTransientFrames(savedCallDepth, savedEventDepth, savedStatus, savedPendingInput, savedPendingMeta, savedFault, savedRestartRequested);
                 string partialOut = CaptureAppendedConsoleText(beforeLineCount);
-                RecordDiagnostic("EVAL", $"Side console block exceeded instruction budget ({maxInstructions:N0}) and was aborted.", includeCallerLocation: false);
+                RecordDiagnostic("EVAL", EngineText.Of("diag.runtime.side_console_budget", maxInstructions), includeCallerLocation: false);
                 NotifyRedrawFlush();
                 return new SideConsoleExecutionResult(
                     Success: false,
@@ -169,7 +171,7 @@ public sealed partial class EmueraEngine
                     ResultStr: FastVariables?.Results,
                     UndoCheckpointCaptured: undoCaptured,
                     InterruptedByInteractiveOrFlow: false,
-                    ErrorMessage: $"Execution aborted after exceeding {maxInstructions:N0} instructions (possible infinite loop).",
+                    ErrorMessage: EngineText.Of("diag.runtime.side_console_budget", maxInstructions),
                     Diagnostics: diags);
             }
 
@@ -185,7 +187,7 @@ public sealed partial class EmueraEngine
             FlushPendingLine();
             NotifyRedrawFlush();
             string output = CaptureAppendedConsoleText(beforeLineCount);
-            RecordDiagnostic("EVAL", $"Executed side console block ({desc.InstructionCount} insns).", includeCallerLocation: false);
+            RecordDiagnostic("EVAL", EngineText.Of("diag.runtime.side_console_executed", desc.InstructionCount), includeCallerLocation: false);
 
             return new SideConsoleExecutionResult(
                 Success: true,
@@ -204,7 +206,7 @@ public sealed partial class EmueraEngine
             FlushPendingLine();
             NotifyRedrawFlush();
             string partialOut = CaptureAppendedConsoleText(beforeLineCount);
-            RecordDiagnostic("EVAL", $"Side console runtime error: {ex.GetType().Name}: {ex.Message}", includeCallerLocation: false);
+            RecordDiagnostic("EVAL", EngineText.Of("diag.runtime.side_console_runtime_error", $"{ex.GetType().Name}: {ex.Message}"), includeCallerLocation: false);
             return new SideConsoleExecutionResult(
                 Success: false,
                 ExecutedAsBlock: true,

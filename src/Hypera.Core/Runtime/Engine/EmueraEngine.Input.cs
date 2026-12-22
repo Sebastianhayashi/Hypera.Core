@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using Hypera.Bytecode;
 using Hypera.Rendering;
@@ -130,7 +131,7 @@ public sealed partial class EmueraEngine
             {
                 if (!hasDef)
                 {
-                    throw new InvalidOperationException("BINPUT/ONEBINPUT executed when zero matching active buttons exist in the current generation.");
+                    throw new InvalidOperationException(EngineText.Of("diag.runtime.binput_no_buttons"));
                 }
 
                 if (FastVariables is not null)

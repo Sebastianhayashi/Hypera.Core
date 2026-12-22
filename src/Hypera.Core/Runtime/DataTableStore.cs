@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Data;
 using System.Globalization;
 using System.Text;
@@ -318,13 +319,13 @@ public sealed class DataTableStore
 
     public long AddColumnByCode(string tableName, string columnName, long typeCode, bool allowNull = true)
     {
-        Type t = CodeToType(typeCode) ?? throw new ArgumentException($"Unsupported DT column type code: {typeCode}", nameof(typeCode));
+        Type t = CodeToType(typeCode) ?? throw new ArgumentException(EngineText.Of("diag.runtime.datatable_type_code", typeCode));
         return AddColumn(tableName, columnName, t, allowNull);
     }
 
     public long AddColumnByTypeName(string tableName, string columnName, string typeName, bool allowNull = true)
     {
-        Type t = NameToType(typeName) ?? throw new ArgumentException($"Unsupported DT column type name: '{typeName}'", nameof(typeName));
+        Type t = NameToType(typeName) ?? throw new ArgumentException(EngineText.Of("diag.runtime.datatable_type_name", typeName));
         return AddColumn(tableName, columnName, t, allowNull);
     }
 
@@ -402,7 +403,7 @@ public sealed class DataTableStore
         {
             if (defaultValue is not string s)
             {
-                throw new InvalidOperationException($"DT_COLUMN_OPTIONS expected string default for column '{columnName}'.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.datatable_string_default", columnName));
             }
 
             col.DefaultValue = s;
@@ -887,13 +888,13 @@ public sealed class DataTableStore
     {
         if (string.Equals(columnName, "id", StringComparison.Ordinal))
         {
-            throw new InvalidOperationException($"Cannot directly assign primary key 'id' in DataTable '{tableName}'.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.datatable_primary_key", tableName));
         }
 
         DataColumn? col = dt.Columns[columnName];
         if (col is null)
         {
-            throw new KeyNotFoundException($"Column '{columnName}' does not exist in DataTable '{tableName}'.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.datatable_no_column", columnName, tableName));
         }
 
         if (value is null)
@@ -906,7 +907,7 @@ public sealed class DataTableStore
         {
             if (value is not string strVal)
             {
-                throw new InvalidOperationException($"Column '{columnName}' in DataTable '{tableName}' expects string.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.datatable_wants_string", columnName, tableName));
             }
 
             row[col] = strVal;
@@ -915,7 +916,7 @@ public sealed class DataTableStore
         {
             if (value is string)
             {
-                throw new InvalidOperationException($"Column '{columnName}' in DataTable '{tableName}' expects integer.");
+                throw new InvalidOperationException(EngineText.Of("diag.runtime.datatable_wants_integer", columnName, tableName));
             }
 
             long intVal = Convert.ToInt64(value, CultureInfo.InvariantCulture);

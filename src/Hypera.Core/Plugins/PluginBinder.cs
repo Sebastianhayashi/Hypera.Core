@@ -58,6 +58,7 @@ public static class PluginBinder
         private readonly Dictionary<string, Offer> _owners = new(StringComparer.OrdinalIgnoreCase);
         private readonly bool[] _joined;
         private int _claims;
+        private Dictionary<string, List<(int Unit, ExtensionSignature Written)>>? _users;
 
         // Units in the order in which they joined, waiting for their used and for their declared instructions.
         private readonly Queue<int> _used = new([Game]);
@@ -399,6 +400,10 @@ public static class PluginBinder
                             Written(misfit.Member))
                         : MemberDoesNotFit(DiagnosticSeverity.Info, misfit.Needed, misfit));
                 }
+                else if (ServedBefore(group) is var (name, owner))
+                {
+                    notes.Add(BindingProblems.AlreadyServed(DiagnosticSeverity.Info, name, plugin.Id, _plugins[owner].Id));
+                }
             }
 
             return new(
@@ -406,6 +411,60 @@ public static class PluginBinder
                 _joined[index] ? PluginBindingState.Linked : PluginBindingState.NotNeeded,
                 serves.ToImmutable(),
                 notes.ToImmutable());
+        }
+
+        /// <summary>
+        /// The first instruction of a group that somebody uses and that an earlier plugin serves, so that the order
+        /// of the two decides who runs it.
+        /// </summary>
+        private (string Name, int Owner)? ServedBefore(Group group)
+        {
+            foreach (PluginInstruction member in group.Members)
+            {
+                string name = member.Signature.Name;
+                if (!_owners.TryGetValue(name, out Offer owner) || owner.Group.Plugin >= group.Plugin)
+                {
+                    continue;
+                }
+
+                foreach ((int unit, ExtensionSignature written) in Users(name))
+                {
+                    if (unit != group.Plugin && written.CanBeServedBy(member.Signature))
+                    {
+                        return (name, owner.Group.Plugin);
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>How the game and the linked plugins write a name that they import.</summary>
+        private List<(int Unit, ExtensionSignature Written)> Users(string name)
+        {
+            if (_users is null)
+            {
+                _users = new(StringComparer.OrdinalIgnoreCase);
+                for (int unit = Game; unit < _plugins.Count; unit++)
+                {
+                    if (unit != Game && !_joined[unit])
+                    {
+                        continue;
+                    }
+
+                    foreach (ExtensionImport import in ImportsOf(unit))
+                    {
+                        if (!_users.TryGetValue(import.Signature.Name, out List<(int, ExtensionSignature)>? users))
+                        {
+                            _users.Add(import.Signature.Name, users = []);
+                        }
+
+                        users.Add((unit, import.Signature));
+                    }
+                }
+            }
+
+            return _users.GetValueOrDefault(name) ?? [];
         }
 
         private static bool Same(string first, string second) =>

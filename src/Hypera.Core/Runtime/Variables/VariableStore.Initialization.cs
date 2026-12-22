@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -352,7 +353,7 @@ public sealed partial class VariableStore
     {
         if (_compilerOptions.SystemNoTarget)
         {
-            throw new InvalidOperationException("Implicit TARGET character variable indexing is disabled by SystemNoTarget.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.no_implicit_target"));
         }
 
         return checked((int)Target);
@@ -543,5 +544,5 @@ public sealed partial class VariableStore
     }
 
     private static void ThrowReadOnly(string name) =>
-        throw new InvalidOperationException($"Cannot modify constant/read-only variable '{name}'.");
+        throw new InvalidOperationException(EngineText.Of("diag.runtime.read_only_variable", name));
 }

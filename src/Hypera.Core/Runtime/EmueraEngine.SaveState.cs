@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using Hypera.Audio;
 using Hypera.Bytecode;
 using Hypera.Localization;
@@ -36,6 +37,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public EngineSaveState CaptureSaveState(SaveStateCaptureOptions? options = null)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         SaveStateCaptureOptions opts = options ?? SaveStateCaptureOptions.Default;
 
@@ -108,6 +110,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public SaveStateRestoreResult RestoreSaveState(EngineSaveState state, SaveStateRestoreOptions? options = null)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(state);
         SaveStateRestoreOptions opts = options ?? SaveStateRestoreOptions.Default;
@@ -239,6 +242,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public byte[] ExportSaveState(SaveStateCaptureOptions? options = null)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         SaveStateCaptureOptions opts = options ?? SaveStateCaptureOptions.Default;
         using EngineSaveState state = CaptureSaveState(opts);
@@ -261,6 +265,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public SaveStateRestoreResult ImportSaveState(Stream hssStream, SaveStateRestoreOptions? options = null)
     {
+        using var language = EngineText.Use(Language);
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(hssStream);
 

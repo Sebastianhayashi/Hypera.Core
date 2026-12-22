@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Runtime.CompilerServices;
 using Hypera.Bytecode;
 
@@ -225,7 +226,7 @@ public sealed partial class VariableStore
 
     public VariableSlotStorage GetSlotOrThrow(int slotId) =>
         TryGetSlot(slotId)
-        ?? throw new KeyNotFoundException($"Unknown variable slot ID {slotId}.");
+        ?? throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable_slot", slotId));
 
     internal int GetSlotDimension0(int slotId)
     {
@@ -318,7 +319,7 @@ public sealed partial class VariableStore
 
         if (slot.ValueKind == VariableValueKind.Str)
         {
-            throw new InvalidOperationException($"Variable '{slot.Name}' is not a numeric variable.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.not_numeric_variable", slot.Name));
         }
 
         if (slot.CalcKind != BuiltinCalcKind.None)
@@ -347,12 +348,12 @@ public sealed partial class VariableStore
 
         if (slot.ValueKind == VariableValueKind.Str)
         {
-            throw new InvalidOperationException($"Variable '{slot.Name}' is not a numeric variable.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.not_numeric_variable", slot.Name));
         }
 
         if (slot.IsConst || slot.IsReadOnly)
         {
-            throw new InvalidOperationException($"Cannot assign to read-only/constant variable '{slot.Name}'.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.read_only_variable", slot.Name));
         }
 
         if (slot.CalcKind != BuiltinCalcKind.None)
@@ -381,7 +382,7 @@ public sealed partial class VariableStore
 
         if (slot.ValueKind != VariableValueKind.Str)
         {
-            throw new InvalidOperationException($"Variable '{slot.Name}' is not a string variable.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.not_string_variable", slot.Name));
         }
 
         if (slot.CalcKind != BuiltinCalcKind.None)
@@ -410,7 +411,7 @@ public sealed partial class VariableStore
 
         if (slot.ValueKind != VariableValueKind.Str)
         {
-            throw new InvalidOperationException($"Variable '{slot.Name}' is not a string variable.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.not_string_variable", slot.Name));
         }
 
         if (slot.CalcKind == BuiltinCalcKind.WindowTitle)
@@ -421,7 +422,7 @@ public sealed partial class VariableStore
 
         if (slot.IsConst || slot.IsReadOnly)
         {
-            throw new InvalidOperationException($"Cannot assign to read-only/constant variable '{slot.Name}'.");
+            throw new InvalidOperationException(EngineText.Of("diag.runtime.read_only_variable", slot.Name));
         }
 
         if (slot.CalcKind != BuiltinCalcKind.None)
@@ -443,13 +444,13 @@ public sealed partial class VariableStore
     public long GetInt(string name, params ReadOnlySpan<long> indices) =>
         TryResolveSlot(name, out int slotId)
             ? GetInt(slotId, indices)
-            : throw new KeyNotFoundException($"Unknown variable '{name}'.");
+            : throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", name));
 
     public void SetInt(string name, long value, params ReadOnlySpan<long> indices)
     {
         if (!TryResolveSlot(name, out int slotId))
         {
-            throw new KeyNotFoundException($"Unknown variable '{name}'.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", name));
         }
 
         SetInt(slotId, value, indices);
@@ -458,13 +459,13 @@ public sealed partial class VariableStore
     public string GetStr(string name, params ReadOnlySpan<long> indices) =>
         TryResolveSlot(name, out int slotId)
             ? GetStr(slotId, indices)
-            : throw new KeyNotFoundException($"Unknown variable '{name}'.");
+            : throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", name));
 
     public void SetStr(string name, string value, params ReadOnlySpan<long> indices)
     {
         if (!TryResolveSlot(name, out int slotId))
         {
-            throw new KeyNotFoundException($"Unknown variable '{name}'.");
+            throw new KeyNotFoundException(EngineText.Of("diag.runtime.unknown_variable", name));
         }
 
         SetStr(slotId, value, indices);

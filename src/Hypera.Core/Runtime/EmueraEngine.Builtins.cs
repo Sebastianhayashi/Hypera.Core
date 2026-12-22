@@ -1,3 +1,4 @@
+using Hypera.Localization;
 using System.Globalization;
 using System.IO.Enumeration;
 using System.Text;
@@ -139,6 +140,7 @@ public sealed partial class EmueraEngine
     /// </summary>
     public bool TryEvaluateDebugExpression(string expression, out string formattedResult)
     {
+        using var language = EngineText.Use(Language);
         formattedResult = string.Empty;
         if (string.IsNullOrWhiteSpace(expression))
         {
@@ -169,7 +171,7 @@ public sealed partial class EmueraEngine
             }
             catch (Exception ex)
             {
-                formattedResult = $"Error: {ex.Message}";
+                formattedResult = EngineText.Of("diag.runtime.eval_error", ex.Message);
                 return false;
             }
         }
@@ -195,7 +197,7 @@ public sealed partial class EmueraEngine
             }
             catch (Exception ex)
             {
-                formattedResult = $"Error: {ex.Message}";
+                formattedResult = EngineText.Of("diag.runtime.eval_error", ex.Message);
                 return false;
             }
         }
@@ -216,7 +218,7 @@ public sealed partial class EmueraEngine
             }
             catch
             {
-                formattedResult = $"Error: {intEx.Message}";
+                formattedResult = EngineText.Of("diag.runtime.eval_error", intEx.Message);
                 return false;
             }
         }
