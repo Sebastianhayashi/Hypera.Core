@@ -28,16 +28,17 @@ public sealed class CallExtensionAbiTests
     }
 
     [Theory]
-    [InlineData(0, true)]
-    [InlineData(1, false)]
-    [InlineData(-1, false)]
-    public void Verify_ChecksTheImportIndexAndNotAFunctionId(int importIndex, bool valid)
+    [InlineData(0, 0, false)]
+    [InlineData(2, 1, true)]
+    [InlineData(1, 1, false)]
+    [InlineData(1, -1, false)]
+    public void Verify_ChecksTheImportIndexAndNotAFunctionId(int importCount, int importIndex, bool valid)
     {
-        // The module has one function and no import at index 1: an index must not be read as a function id.
+        // The module has one function, so reading the index as a function id gives other answers.
         var module = new BytecodeModule
         {
             Header = BytecodeModuleHeader.Create(2, 1, 0, 0, 0),
-            ExtensionImports = [Fade],
+            ExtensionImports = [.. Enumerable.Repeat(Fade, importCount)],
             Instructions = [Instruction.Reg4(OpCode.CallExtension, 0, 0, 0, 0, importIndex), Instruction.Simple(OpCode.ReturnVoid)],
             Functions = [new FunctionDescriptor(0, "SYSTEM_TITLE", 0, 2, 1, 1, false, null, EventDirectiveFlags.None, [], [])],
         };
@@ -90,6 +91,46 @@ public sealed class CallExtensionAbiTests
         Assert.Equal(new[] { unused, Fade }, module.ExtensionImports.AsEnumerable());
         Assert.Equal(new[] { "plugin.test" }, module.RequiredFeatures.AsEnumerable());
         Assert.All(module.Functions, f => Assert.Equal(FunctionAttributes.Exported, f.Attributes));
+    }
+
+    [Theory]
+    [InlineData(BytecodeOptimizationProfile.DebugOptimized)]
+    [InlineData(BytecodeOptimizationProfile.Release)]
+    public void PostLink_KeepsTheArgumentArraysOfFunctionsAPluginCouldCall(BytecodeOptimizationProfile profile)
+    {
+        var raw = new CompilerOptions { IgnoreUncalledFunction = false, OptimizationProfile = BytecodeOptimizationProfile.DebugUnoptimized };
+
+        Assert.DoesNotContain("ARG@OTHER", StaticNames(OpCode.Call));
+        Assert.Contains("ARG@OTHER", StaticNames(OpCode.CallExtension));
+
+        // Compiles a game, removes OTHER's read of ARG as an optimization might, so that only callers keep the
+        // array alive, and links it with the only call replaced by the given operation.
+        string[] StaticNames(OpCode op)
+        {
+            CompilationResult compiled = CompilerTestHarness.CompileSingleErb("@MAIN\nCALL OTHER, 5\nRETURN\n@OTHER\nLOCAL = ARG\nRETURN\n", options: raw);
+            BytecodeModule source = compiled.Module;
+            FunctionDescriptor other = source.Functions.First(f => f.Name == "OTHER");
+            Instruction[] code = [.. source.Instructions];
+            for (int pc = other.EntryPc; pc < other.EntryPc + other.InstructionCount; pc++)
+            {
+                code[pc] = code[pc].Op == OpCode.ReturnVoid ? code[pc] : Instruction.Simple(OpCode.Nop);
+            }
+
+            return [.. BytecodePostLinkOptimizer.BuildOptimizedModule(
+                raw with { OptimizationProfile = profile },
+                CompilerExternalContext.Empty,
+                compiled.Symbols,
+                new DiagnosticBag(),
+                [.. code.Select(i => i.Op == OpCode.Call && op != OpCode.Call ? i with { Op = op, Immediate = 0 } : i)],
+                source.IntConstants,
+                source.StringConstants,
+                source.Functions,
+                source.EventGroups,
+                source.StaticVariables,
+                source.DefinedMacros,
+                source.SourceMap,
+                extensionImports: [Fade]).StaticVariables.Select(v => v.Name)];
+        }
     }
 
     private const int UnusedMarker = 9999;

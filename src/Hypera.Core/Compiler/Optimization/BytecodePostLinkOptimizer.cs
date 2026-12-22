@@ -484,7 +484,8 @@ internal static class BytecodePostLinkOptimizer
                             break;
 
                         case OpCode.CallExtension:
-                            // A plugin can reach game variables by name.
+                            // A plugin can reach game variables by name, and call game functions with arguments.
+                            anyDynamicCallWithArgs = true;
                             RecordUnconstrained(fn.Name);
                             break;
 
