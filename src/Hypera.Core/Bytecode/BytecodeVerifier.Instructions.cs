@@ -179,6 +179,13 @@ public static partial class BytecodeVerifier
                 case OpCode.LoadIntConst:
                     return CheckInt(insn.A, "A") && CheckIntConst(insn.Immediate);
 
+                case OpCode.LoadByRefTarget:
+                    return CheckInt(insn.A, "A");
+
+                // The operand layout of CallExtension is not defined yet, so there is nothing to check.
+                case OpCode.CallExtension:
+                    return true;
+
                 case OpCode.LoadStrConst:
                     return CheckStr(insn.A, "A") && CheckStrConst(insn.Immediate);
 

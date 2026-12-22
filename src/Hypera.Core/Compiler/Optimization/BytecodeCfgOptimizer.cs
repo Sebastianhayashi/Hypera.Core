@@ -2199,6 +2199,7 @@ internal static class BytecodeCfgOptimizer
             or OpCode.CallDynamic
             or OpCode.CallEventGroup
             or OpCode.CallSharpPlugin
+            or OpCode.CallExtension
             or OpCode.JumpFunc
             or OpCode.TryJumpFunc
             or OpCode.JumpFuncDynamic
@@ -2295,6 +2296,7 @@ internal static class BytecodeCfgOptimizer
             case OpCode.CmpGtReal:
             case OpCode.CmpGeReal:
             case OpCode.LogicalNotReal:
+            case OpCode.LoadByRefTarget:
                 ClearRegTag(regTag, insn.A, intRegCount);
                 break;
 
@@ -2322,6 +2324,7 @@ internal static class BytecodeCfgOptimizer
             case OpCode.GraphicsDrawRect:
             case OpCode.GraphicsCompose:
             case OpCode.SpriteCreate:
+            case OpCode.CallExtension:
                 regTag.AsSpan(0, intRegCount).Clear();
                 break;
         }

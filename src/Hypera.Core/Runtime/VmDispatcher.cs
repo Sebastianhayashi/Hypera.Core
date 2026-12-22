@@ -1283,6 +1283,11 @@ internal static partial class VmDispatcher
                         engine.InvokeSharpPlugin(frame, insn);
                         break;
 
+                    case OpCode.CallExtension:
+                    case OpCode.LoadByRefTarget:
+                        frame.ProgramCounter = pc;
+                        throw new NotSupportedException($"VM opcode '{insn.Op}' is not implemented yet.");
+
                     case OpCode.ReturnVoid:
                         frame.ProgramCounter = pc;
                         engine.CompleteCurrentFrameVoid();

@@ -111,6 +111,8 @@ OpCode, ReturnVoid, 158
 OpCode, ReturnInt, 159
 OpCode, ReturnStr, 160
 OpCode, BeginSystemPhase, 161
+OpCode, CallExtension, 162
+OpCode, LoadByRefTarget, 163
 OpCode, WaitInput, 176
 OpCode, YieldFrame, 177
 OpCode, AwaitMillis, 178

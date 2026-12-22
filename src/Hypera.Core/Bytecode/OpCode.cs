@@ -131,6 +131,10 @@ public enum OpCode : ushort
     ReturnStr = 0x00A0,
     BeginSystemPhase = 0x00A1,
 
+    // Plugin Platform
+    CallExtension = 0x00A2,
+    LoadByRefTarget = 0x00A3,
+
     // Stackless Suspension & Input
     WaitInput = 0x00B0,
     YieldFrame = 0x00B1,

@@ -513,6 +513,11 @@ internal static class BytecodePostLinkOptimizer
                                 RecordExplicitPin, selfPinnedFuncIds, RecordUnconstrained);
                             break;
 
+                        case OpCode.CallExtension:
+                            // A plugin can reach game variables by name.
+                            RecordUnconstrained(fn.Name);
+                            break;
+
                         case OpCode.DynamicEvalExprInt:
                         case OpCode.DynamicEvalExprStr:
                         case OpCode.DynamicEvalStrForm:
@@ -1445,7 +1450,12 @@ internal static class BytecodePostLinkOptimizer
             case OpCode.CmpGtReal:
             case OpCode.CmpGeReal:
             case OpCode.LogicalNotReal:
+            case OpCode.LoadByRefTarget:
                 return insn.A == reg;
+
+            // Operand layout not defined yet: assume any register may be written.
+            case OpCode.CallExtension:
+                return true;
 
             case OpCode.AddStoreStaticInt1DImm:
             {
@@ -1489,6 +1499,9 @@ internal static class BytecodePostLinkOptimizer
             case OpCode.DynamicEvalStrForm:
             case OpCode.DynamicGetVarStr:
                 return insn.A == reg;
+
+            case OpCode.CallExtension:
+                return true;
 
             case OpCode.FormatStr1:
             {
