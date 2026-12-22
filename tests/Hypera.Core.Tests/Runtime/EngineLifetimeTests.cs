@@ -100,8 +100,11 @@ public sealed class EngineLifetimeTests
             ended.Set();
             await host;
 
-            Render(compositor, engine, scene, bitmap);
-            Assert.All(bitmap.Pixels, pixel => Assert.Equal(SKColors.Black, pixel));
+            foreach (ConsoleScene late in new[] { scene, engine.ConsoleBuffer.CaptureScene() })
+            {
+                Render(compositor, engine, late, bitmap);
+                Assert.All(bitmap.Pixels, pixel => Assert.Equal(SKColors.Black, pixel));
+            }
         }
     }
 }
