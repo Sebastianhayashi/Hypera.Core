@@ -135,7 +135,14 @@ public sealed partial class RuntimeDynamicCompiler
     private SymbolTable CreatePluginSymbolTable(Plugins.PluginUnit owner)
     {
         BytecodeModule module = _module;
-        var table = new SymbolTable(owner.Options, _symbols.External with { ReplaceConfig = owner.Package.Module.ReplaceConfig });
+        // Key names belong to one variable: the game's say nothing about a variable of the plugin with that name.
+        KeywordIndexResolver? gameKeys = _symbols.External.KeywordResolver;
+        KeywordIndexResolver? keys = gameKeys is null ? null : (string name, int dimension, string keyword, out long index) =>
+        {
+            index = 0;
+            return !owner.Variables.ContainsKey(name) && gameKeys(name, dimension, keyword, out index);
+        };
+        var table = new SymbolTable(owner.Options, _symbols.External with { ReplaceConfig = owner.Package.Module.ReplaceConfig, KeywordResolver = keys });
         table.LayerOver(_symbols);
         table.ImportExtensions(owner.Package.Module.ExtensionImports);
 
@@ -233,6 +240,7 @@ public sealed partial class RuntimeDynamicCompiler
         fn.InstructionCount = fd.InstructionCount;
         fn.IntRegisterCount = fd.IntRegisterCount;
         fn.StrRegisterCount = fd.StrRegisterCount;
+        fn.CountsArguments = true;
         fn.IsMethod = fd.IsMethodFunction;
         fn.MethodReturnKind = fd.MethodReturnKind;
         fn.EventFlags = fd.EventFlags;

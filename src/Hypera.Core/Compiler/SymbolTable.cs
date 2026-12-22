@@ -188,6 +188,10 @@ public sealed class UserFunctionSymbol
     public Dictionary<string, int> DollarLabels { get; init; } = null!;
     public Dictionary<string, SourceSpan> DollarLabelSpans { get; init; } = null!;
     public List<PreprocessedLine> BodyLines { get; } = [];
+
+    /// <summary>Whether the body may ask <c>HPR_ARGCOUNT</c>. Also set for a function that is known only compiled.</summary>
+    public bool CountsArguments { get; set; }
+
     public List<PreprocessedLine> RawParamLines { get; } = [];
     public ImmutableArray<ErbToken> RawHeaderParamTokens { get; set; } = [];
 
@@ -367,6 +371,26 @@ public sealed partial class SymbolTable
             : ScopedVarForbiddenKeywordsCaseInsensitive.Contains(identifier) && identifier.ToUpperInvariant() == identifier;
 
     public bool IsMacroDefined(string name) => _macros.ContainsKey(name);
+
+    /// <summary>Whether a line of script may call <c>HPR_ARGCOUNT</c>, by name or through a macro.</summary>
+    internal bool MayCountArguments(ReadOnlySpan<char> line)
+    {
+        if (line.Contains("HPR_ARGCOUNT", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach ((string name, DefineMacroSymbol macro) in _macros)
+        {
+            if (line.Contains(name, StringComparison.OrdinalIgnoreCase)
+                && macro.ReplacementTokens.Any(static t => t.ToString()!.Contains("HPR_ARGCOUNT", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public ImmutableArray<ErbToken>? TryGetMacroTokens(string name) =>
         _macros.TryGetValue(name, out DefineMacroSymbol? sym) ? sym.ReplacementTokens : null;

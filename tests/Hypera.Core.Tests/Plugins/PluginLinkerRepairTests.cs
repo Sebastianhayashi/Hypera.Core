@@ -252,4 +252,117 @@ public sealed class PluginLinkerRepairTests : IDisposable
 
         Assert.Equal("1 2 st\n", Run(host));
     }
+
+    [Fact]
+    public void ExistVar_DoesNotSeeWhatTheCallerCannotName()
+    {
+        const string game = """
+            @MAIN
+            PRINTFORML {EXISTVAR("LOCAL@alice.a!A")}{EXISTVAR("ARG@alice.a!A")}{EXISTVAR("alice.a!VV")}{EXISTVAR("LOCAL@MAIN")}
+            GO
+            """;
+        PluginPackage alice = _kit.Plugin("alice.a", "@A\nPRINTFORML {EXISTVAR(\"LOCAL@A\")}{EXISTVAR(\"VV\")}\n", Handler, "#DIM VV\n");
+
+        Assert.Equal("0001\n11\n", Play(game, alice));
+    }
+
+    [Fact]
+    public void LoadVar_ChangesOnlyWhatTheLoadingCodeCanName()
+    {
+        const string game = """
+            @MAIN
+            GV = 1
+            SAVEVAR "game", "d", GV
+            GV = 2
+            GO
+            LOADVAR "alice"
+            GO
+            """;
+        const string plugin = """
+            @A
+            IF MINE == 0
+                MINE = 3
+                SAVEVAR "alice", "d", MINE
+                MINE = 4
+                LOADVAR "game"
+                PRINTFORML game variable {GETVAR("GV")}
+            ELSE
+                PRINTFORML own {MINE}
+            ENDIF
+            """;
+        using HyperaGameHost host = Game(game, Go + "#DIM GV\n", [_kit.Plugin("alice.a", plugin, Handler, "#DIM MINE\n")]);
+
+        // The plugin may load a variable of the game, which it can name. The game cannot name the plugin's.
+        Assert.Equal("game variable 1\nown 4\n", Run(host));
+    }
+
+    [Fact]
+    public void KeyNames_OfAGameVariable_DoNotApplyToAPluginsVariableOfThatName()
+    {
+        var vfs = new Compiler.CompilerMemoryVfs();
+        vfs.AddFile("ERB/ONE.ERD", "3,alpha\n");
+        vfs.AddFile("ERH/HEADER.ERH", Go + "#DIM ONE, 9\n");
+        vfs.AddFile("ERB/MAIN.ERB", "@MAIN\nONE:alpha = 33\nPRINTFORML {GETVAR(\"ONE:alpha\")}\nGO\n");
+        using HyperaGameHost host = HyperaGameHost.LoadFromVfs(vfs, options: new HyperaGameLoadOptions
+        {
+            Plugins = [_kit.Plugin("alice.a", "@A\nONE:3 = 7\nPRINTFORML {GETNUM(ONE, \"alpha\")}\nPRINTFORML %STRFORM(\"{ONE:alpha}\")%\n", Handler, "#DIM ONE, 9\n")],
+        });
+
+        // The game's key is an unknown name there, as it is in the plugin's own source.
+        Assert.Contains("alpha", Assert.ThrowsAny<Exception>(() => Run(host)).Message);
+        Assert.Equal("33\n-1\n", Output(host.Engine));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Rand0_FollowsTheOptionsOfThePlugin(bool compati)
+    {
+        PluginPackage alice = Compiled(
+            "alice.a",
+            CompilerOptions.Default with { CompatiRAND = compati },
+            "@A\n#DIM I\nI = 0\nPRINTFORML {GETVAR(\"RAND:0\") < 32768}\n",
+            Handler);
+        using HyperaGameHost host = Game(
+            "@MAIN\nGO\n", Go, [alice], CompilerOptions.Default with { CompatiRAND = !compati, IgnoreUncalledFunction = false });
+
+        if (compati)
+        {
+            Assert.Equal("1\n", Run(host));
+        }
+        else
+        {
+            Assert.ThrowsAny<Exception>(() => Run(host));
+        }
+    }
+
+    [Theory]
+    [InlineData(BytecodeOptimizationProfile.DebugUnoptimized)]
+    [InlineData(BytecodeOptimizationProfile.Release)]
+    public void ArgCount_DoesNotCountDefaults_InAnyProfile(BytecodeOptimizationProfile profile)
+    {
+        const string game = """
+            @MAIN
+            CALL SHOW
+            PRINTFORML {F()}{F(1)}{F(, 2)}{F(1, )}
+            @SHOW(ARG, ARG:1 = 4)
+            PRINTFORML {HPR_ARGCOUNT()}
+            @F(ARG, ARG:1 = 4)
+            #FUNCTION
+            RETURNF HPR_ARGCOUNT()
+            """;
+        using HyperaGameHost host = Game(
+            game, options: CompilerOptions.Default with { OptimizationProfile = profile, IgnoreUncalledFunction = false });
+
+        Assert.Equal("0\n0121\n", Run(host));
+    }
+
+    [Fact]
+    public void AMacroOfAPlugin_WorksInRunTimeText_AlsoFromAHpx()
+    {
+        PluginPackage alice = Compiled(
+            "alice.a", CompilerOptions.Default, "@A\nPRINTFORML %STRFORM(\"{PM}\")%\n", Handler, "#DEFINE PM 41 + 1\n");
+
+        Assert.Equal("42\n", Play("@MAIN\nGO\n", alice));
+    }
 }

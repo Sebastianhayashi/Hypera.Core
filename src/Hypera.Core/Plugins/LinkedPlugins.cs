@@ -110,6 +110,17 @@ internal sealed class LinkedPlugins
     }
 
     /// <summary>The plugin whose function a name such as <c>LOCAL@id!FUNC</c> belongs to.</summary>
+    /// <summary>Whether a script of <paramref name="asker"/>, or of the game, can name the variable stored under a name.</summary>
+    public bool CanName(PluginUnit? asker, string storedName)
+    {
+        PluginUnit? owner = SlotsByName.TryGetValue(storedName, out int slotId)
+            ? TryGetDescriptor(slotId)?.Owner
+            : OwnerOfFunctionStatic(storedName);
+        return owner is not null
+            ? owner == asker
+            : asker is null || string.Equals(ScopeVariableName(asker, storedName), storedName, StringComparison.Ordinal);
+    }
+
     /// <summary>The plugin whose event functions run under a name such as <c>id!EVENTTURNEND</c>.</summary>
     public PluginUnit? OwnerOfEvent(string eventName)
     {
