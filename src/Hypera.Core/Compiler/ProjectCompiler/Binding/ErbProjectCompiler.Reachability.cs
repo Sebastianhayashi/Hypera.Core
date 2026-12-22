@@ -208,7 +208,8 @@ public sealed partial class ErbProjectCompiler
 
     /// <summary>
     /// Finds the names of given functions where they stand in a text on their own: a name that begins or ends like a
-    /// word is not found inside a longer word.
+    /// word is not found inside a longer word, and none begins in the letters of a quoted string outside its FORM
+    /// placeholders.
     /// </summary>
     private sealed class FunctionNameFinder
     {
@@ -241,9 +242,42 @@ public sealed partial class ErbProjectCompiler
 
         public void Find(string text, Action<UserFunctionSymbol> onTarget)
         {
+            bool quoted = false;
+            char placeholder = '\0'; // What ends the placeholder that the position is in; '@' stands for \@.
             for (int i = 0; i < text.Length; i++)
             {
-                if ((i > 0 && IsWordChar(text[i - 1]) && IsWordChar(text[i]))
+                char c = text[i];
+                bool letter = quoted && placeholder == '\0';
+                if (quoted)
+                {
+                    if (c == '\\' && i + 1 < text.Length)
+                    {
+                        if (text[i + 1] == '@')
+                        {
+                            placeholder = placeholder == '@' ? '\0' : '@';
+                        }
+
+                        i++;
+                        continue;
+                    }
+
+                    if (placeholder == '\0')
+                    {
+                        placeholder = c == '{' ? '}' : c == '%' ? '%' : '\0';
+                        quoted = c != '"';
+                    }
+                    else if (c == placeholder)
+                    {
+                        placeholder = '\0';
+                    }
+                }
+                else
+                {
+                    quoted = c == '"';
+                }
+
+                if ((letter && c != '"')
+                    || (i > 0 && IsWordChar(text[i - 1]) && IsWordChar(text[i]))
                     || !_lengthsByFirstChar.TryGetValue(char.ToUpperInvariant(text[i]), out SortedSet<int>? lengths))
                 {
                     continue;

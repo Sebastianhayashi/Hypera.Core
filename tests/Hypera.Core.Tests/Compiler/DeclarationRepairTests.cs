@@ -57,7 +57,7 @@ public class DeclarationRepairTests
     [Fact]
     public void WhatOnlyAMentionedFunctionCalls_DoesNotStopTheGameEither()
     {
-        CompilationResult result = Compile("@SYSTEM_TITLE\nPRINTS \"UP\"\nQUIT\n@UP\nCALL DEEP\n@DEEP\nIF 1\n");
+        CompilationResult result = Compile("@SYSTEM_TITLE\nPRINTS \"%UP%\"\nQUIT\n@UP\nCALL DEEP\n@DEEP\nIF 1\n");
 
         Assert.Empty(Errors(result));
         Assert.False(Omitted(result, "UP"));
