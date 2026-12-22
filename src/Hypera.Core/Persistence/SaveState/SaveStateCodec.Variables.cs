@@ -169,6 +169,7 @@ public static partial class SaveStateCodec
 
     private static void WriteVariableSlotEntry(BinaryWriter w, VariableSlotSaveStateEntry s)
     {
+        w.Write(s.Owner);
         w.Write(s.SlotId);
         WriteString(w, s.Name);
         w.Write((byte)s.ValueKind);
@@ -244,6 +245,7 @@ public static partial class SaveStateCodec
 
     private static VariableSlotSaveStateEntry ReadVariableSlotEntry(BinaryReader r, SaveStateReadOptions opts)
     {
+        int owner = r.ReadInt32();
         int slotId = r.ReadInt32();
         string name = ReadString(r, opts);
         var valueKind = (VariableValueKind)r.ReadByte();
@@ -357,7 +359,8 @@ public static partial class SaveStateCodec
             IntPages: intPages,
             DenseStr: denseStr,
             StrPageCount: strPageCount,
-            StrPages: strPages);
+            StrPages: strPages,
+            Owner: owner);
     }
 
     private static void WriteCharactersSection(BinaryWriter w, CharacterStoreSaveStateSnapshot chars)

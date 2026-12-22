@@ -101,7 +101,7 @@ public static class PluginLinker
 
         foreach (PluginPackage plugin in plugins)
         {
-            units.Add(Relocate(plugin, builtins, functions, variables, slotsByName, functionOwners));
+            units.Add(Relocate(units.Count, plugin, builtins, functions, variables, slotsByName, functionOwners));
         }
 
         ImmutableArray<PluginUnit> all = units.MoveToImmutable();
@@ -160,6 +160,7 @@ public static class PluginLinker
     }
 
     private static PluginUnit Relocate(
+        int order,
         PluginPackage plugin,
         VariableStore builtins,
         ImmutableArray<FunctionDescriptor>.Builder functions,
@@ -179,6 +180,7 @@ public static class PluginLinker
         var unit = new PluginUnit
         {
             Package = plugin,
+            Index = order,
             FunctionBase = functionBase,
             Bindings = new int[module.ExtensionImports.Length],
             Functions = byName,

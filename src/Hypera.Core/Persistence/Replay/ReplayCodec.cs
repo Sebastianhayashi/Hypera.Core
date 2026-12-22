@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Hypera.Runtime;
 using Hypera.VirtualFs;
+using Hypera.Localization;
 using ZstdSharp;
 
 namespace Hypera.Persistence.Replay;
@@ -145,6 +146,7 @@ public static class ReplayCodec
             }
         }
 
+        SectionArea.WriteEmpty(snapWriter);
         snapWriter.Flush();
     }
 
@@ -158,7 +160,7 @@ public static class ReplayCodec
     {
         ArgumentNullException.ThrowIfNull(input);
         ReplayReadOptions opts = options ?? ReplayReadOptions.Default;
-        (ReplayHeader header, _) = ReadHeader(input, opts);
+        (ReplayHeader header, _, _) = ReadHeader(input, opts);
         return header;
     }
 
@@ -215,7 +217,7 @@ public static class ReplayCodec
         ArgumentNullException.ThrowIfNull(input);
         ReplayReadOptions opts = options ?? ReplayReadOptions.Default;
 
-        (ReplayHeader header, ReplayFormatFlags flags) = ReadHeader(input, opts);
+        (ReplayHeader header, ReplayFormatFlags flags, ushort version) = ReadHeader(input, opts);
 
         // 1. Read events envelope.
         Span<byte> envelope = stackalloc byte[20];
@@ -369,6 +371,12 @@ public static class ReplayCodec
             keyframes.Add(new ReplayKeyframe(inputIndex, eventCursor, inputGen, stateDigest, label, hssBytes));
         }
 
+        // The format version before this one had no extension area.
+        if (version >= 2 && SectionArea.Skip(snapReader) is not null)
+        {
+            throw NewerReplay(ReplayFailureReason.UnsupportedVersion);
+        }
+
         return new ReplayTape(header, initialSnapshot, events, keyframes);
     }
 
@@ -414,7 +422,7 @@ public static class ReplayCodec
         }
     }
 
-    private static (ReplayHeader Header, ReplayFormatFlags Flags) ReadHeader(Stream input, ReplayReadOptions opts)
+    private static (ReplayHeader Header, ReplayFormatFlags Flags, ushort Version) ReadHeader(Stream input, ReplayReadOptions opts)
     {
         Span<byte> prefix = stackalloc byte[HeaderFixedPrefixBytes];
         ReadExactlyOrThrow(input, prefix, ReplayFailureReason.InvalidMagic, "Replay stream is shorter than the 12-byte HREP header.");
@@ -425,19 +433,15 @@ public static class ReplayCodec
         }
 
         ushort version = BinaryPrimitives.ReadUInt16LittleEndian(prefix[4..6]);
-        if (version != CurrentFormatVersion)
+        if (version is 0 or > CurrentFormatVersion)
         {
-            throw new ReplayFormatException(
-                ReplayFailureReason.UnsupportedVersion,
-                $"Unsupported .hrep format version {version} (supported: {CurrentFormatVersion}).");
+            throw NewerReplay(ReplayFailureReason.UnsupportedVersion);
         }
 
         ushort rawFlags = BinaryPrimitives.ReadUInt16LittleEndian(prefix[6..8]);
         if ((rawFlags & ~(ushort)ReplayFormatFlags.KnownMask) != 0)
         {
-            throw new ReplayFormatException(
-                ReplayFailureReason.UnsupportedFlags,
-                $"Replay file specifies unsupported flag bits: 0x{rawFlags:X4}.");
+            throw NewerReplay(ReplayFailureReason.UnsupportedFlags);
         }
 
         int headerJsonLen = BinaryPrimitives.ReadInt32LittleEndian(prefix[8..12]);
@@ -466,7 +470,7 @@ public static class ReplayCodec
             throw new ReplayFormatException(ReplayFailureReason.CorruptHeader, "Replay JSON header deserialized to null.");
         }
 
-        return (parsed, (ReplayFormatFlags)rawFlags);
+        return (parsed, (ReplayFormatFlags)rawFlags, version);
     }
 
     private static void WriteEvent(BinaryWriter writer, ReplayEvent ev)
@@ -551,6 +555,8 @@ public static class ReplayCodec
             case ReplayEventKind.AsyncTaskCompleted:
             case ReplayEventKind.HttpResponseChunk:
             case ReplayEventKind.WebSocketFrame:
+            case ReplayEventKind.AsyncWaitTimedOut:
+            case ReplayEventKind.RequestSent:
                 writer.Write(ev.Int32Aux0);
                 writer.Write(ev.Flags);
                 writer.Write(ev.Int64Value);
@@ -660,6 +666,8 @@ public static class ReplayCodec
             case ReplayEventKind.AsyncTaskCompleted:
             case ReplayEventKind.HttpResponseChunk:
             case ReplayEventKind.WebSocketFrame:
+            case ReplayEventKind.AsyncWaitTimedOut:
+            case ReplayEventKind.RequestSent:
             {
                 int handle = reader.ReadInt32();
                 byte status = reader.ReadByte();
@@ -681,9 +689,16 @@ public static class ReplayCodec
             }
 
             default:
-                throw new ReplayFormatException(ReplayFailureReason.UnknownEventKind, $"Unknown replay event kind: 0x{rawKind:X2}.");
+                throw NewerReplay(ReplayFailureReason.UnknownEventKind);
         }
     }
+
+    private static ReplayFormatException NewerReplay(ReplayFailureReason reason) => new(
+        reason,
+        HyperaLocalizer.Default.Format(
+            "diag.replay_newer_version",
+            cultureCode: null,
+            "This replay was made by a newer Hypera and cannot be played."));
 
     private static byte[] CompressZstd(byte[] raw, int level)
     {

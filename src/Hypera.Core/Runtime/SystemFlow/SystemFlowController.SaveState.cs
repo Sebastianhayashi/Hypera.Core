@@ -1,6 +1,7 @@
 using System.Text;
 using Hypera.Bytecode;
 using Hypera.Persistence;
+using Hypera.Plugins;
 
 namespace Hypera.Runtime;
 
@@ -261,8 +262,8 @@ internal static class SaveStateCallStackMapper
             }
 
             result[f] = new CallFrameSaveState(
-                FunctionId: frame.FunctionId,
-                FunctionName: frame.FunctionName,
+                FunctionId: frame.FunctionId - (frame.Owner?.FunctionBase ?? 0),
+                FunctionName: frame.Owner?.ShortName(frame.FunctionName) ?? frame.FunctionName,
                 EntryPc: frame.EntryPc,
                 ProgramCounter: frame.ProgramCounter,
                 IntRegisters: frame.IntRegisters.Length > 0 ? [.. frame.IntRegisters] : [],
@@ -278,7 +279,7 @@ internal static class SaveStateCallStackMapper
                 NestedStrForms: nestedStrForms,
                 LocalSlots: localStates,
                 ArgumentCount: frame.ArgumentCount,
-                PluginFingerprint: frame.Owner?.Package.Fingerprint);
+                Owner: frame.Owner?.Index ?? -1);
         }
 
         return result;
@@ -328,7 +329,7 @@ internal static class SaveStateCallStackMapper
                         break;
 
                     case BoundRefTargetKind.GlobalSlot:
-                        if (vars is null || !vars.CanResolveGlobalRefTarget(target.SlotId, target.SlotName, ls.ValueKind, incomingVariables))
+                        if (vars is null || !vars.CanResolveGlobalRefTarget(target.SlotName, ls.ValueKind, incomingVariables))
                         {
                             error = $"Frame {f} ('{frames[f].FunctionName}') #DIM REF '{ls.Name}' references missing or incompatible global slot {target.SlotId} ('{target.SlotName}').";
                             return false;
@@ -390,10 +391,7 @@ internal static class SaveStateCallStackMapper
                         bool schemaMatched = false;
                         for (int s = 0; s < schemas.Length; s++)
                         {
-                            bool idMatch = schemas[s].GlobalSlotId == target.SlotId &&
-                                           (string.IsNullOrEmpty(target.SlotName) || cmp.Equals(schemas[s].Name, target.SlotName));
-                            bool nameMatch = !string.IsNullOrEmpty(target.SlotName) && cmp.Equals(schemas[s].Name, target.SlotName);
-                            if (idMatch || nameMatch)
+                            if (!string.IsNullOrEmpty(target.SlotName) && cmp.Equals(schemas[s].Name, target.SlotName))
                             {
                                 schemaMatched = true;
                                 break;
@@ -488,9 +486,12 @@ internal static class SaveStateCallStackMapper
                 }
             }
 
+            // The file numbers and names a plugin's functions as the plugin does.
+            PluginUnit? owner = s.Owner < 0 ? null : module?.Linked?.Units[s.Owner];
+            int functionId = s.FunctionId + (owner?.FunctionBase ?? 0);
             var frame = new CallFrame(
-                s.FunctionId,
-                s.FunctionName,
+                functionId,
+                owner?.LinkedName(s.FunctionName) ?? s.FunctionName,
                 s.EntryPc,
                 s.IntRegisters.Length,
                 s.StrRegisters.Length,
@@ -507,9 +508,9 @@ internal static class SaveStateCallStackMapper
                 ArgumentCount = s.ArgumentCount,
             };
 
-            if (module is not null && (uint)s.FunctionId < (uint)module.Functions.Length)
+            if (module is not null && (uint)functionId < (uint)module.Functions.Length)
             {
-                frame.Code = module.Functions[s.FunctionId].Segment;
+                frame.Code = module.Functions[functionId].Segment;
                 frame.Owner = frame.Code?.Owner;
             }
 
@@ -618,14 +619,8 @@ internal static class SaveStateCallStackMapper
                     throw new InvalidOperationException($"Cannot rebind global reference '{liveRef.Name}' without a VariableStore.");
                 }
 
-                StringComparer cmp = vars.CompilerOptions.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-                VariableSlotStorage? slot = vars.TryGetSlot(target.SlotId);
-                if (slot is not null && !string.IsNullOrEmpty(target.SlotName) && !cmp.Equals(slot.Name, target.SlotName))
-                {
-                    slot = null;
-                }
-
-                if (slot is null && !string.IsNullOrEmpty(target.SlotName) && vars.TryResolveSlot(target.SlotName, out int resolvedId))
+                VariableSlotStorage? slot = null;
+                if (!string.IsNullOrEmpty(target.SlotName) && vars.TryResolveSlot(target.SlotName, out int resolvedId))
                 {
                     slot = vars.TryGetSlot(resolvedId);
                 }
@@ -680,24 +675,15 @@ internal static class SaveStateCallStackMapper
                     throw new InvalidOperationException($"Cannot rebind character reference '{liveRef.Name}' without a VariableStore.");
                 }
 
-                StringComparer cmp = vars.CompilerOptions.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
                 CharacterStore chars = vars.Characters;
-                int slotId = target.SlotId;
-                if (!chars.TryGetSchema(slotId, out CharacterSlotSchema? schema) ||
-                    schema is null ||
-                    (!string.IsNullOrEmpty(target.SlotName) && !cmp.Equals(schema.Name, target.SlotName)))
+                if (string.IsNullOrEmpty(target.SlotName) ||
+                    !chars.TryGetSchemaByName(target.SlotName, out CharacterSlotSchema? schema) ||
+                    schema is null)
                 {
-                    if (!string.IsNullOrEmpty(target.SlotName) &&
-                        chars.TryGetSchemaByName(target.SlotName, out CharacterSlotSchema? byName) &&
-                        byName is not null)
-                    {
-                        slotId = byName.GlobalSlotId;
-                    }
-                    else
-                    {
-                        throw new InvalidDataException($"Cannot rebind #DIM REF '{liveRef.Name}': character slot {target.SlotId} ('{target.SlotName}') does not exist.");
-                    }
+                    throw new InvalidDataException($"Cannot rebind #DIM REF '{liveRef.Name}': character slot '{target.SlotName}' does not exist.");
                 }
+
+                int slotId = schema.GlobalSlotId;
 
                 if ((uint)target.CharacterIndex >= (uint)chars.Count)
                 {

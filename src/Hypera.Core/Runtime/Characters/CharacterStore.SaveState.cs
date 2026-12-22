@@ -82,31 +82,9 @@ public sealed partial class CharacterStore
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        // 1. Restore schemas (handles dynamic ResizeCharacterSlot or user-defined character dimensions).
-        _intSchemas.Clear();
-        _intSchemas.AddRange(snapshot.IntSchemas);
-        _strSchemas.Clear();
-        _strSchemas.AddRange(snapshot.StrSchemas);
-
-        _schemasByName.Clear();
-        Array.Clear(_slotLookup);
-        for (int i = 0; i < _intSchemas.Count; i++)
-        {
-            CharacterSlotSchema s = _intSchemas[i];
-            _schemasByName[s.Name] = s;
-            EnsureSlotLookupCapacity(s.GlobalSlotId);
-            _slotLookup[s.GlobalSlotId] = s;
-            CacheBuiltinSlotId(s.Name, s.GlobalSlotId);
-        }
-
-        for (int i = 0; i < _strSchemas.Count; i++)
-        {
-            CharacterSlotSchema s = _strSchemas[i];
-            _schemasByName[s.Name] = s;
-            EnsureSlotLookupCapacity(s.GlobalSlotId);
-            _slotLookup[s.GlobalSlotId] = s;
-            CacheBuiltinSlotId(s.Name, s.GlobalSlotId);
-        }
+        // 1. Match the saved arrays to live ones by name, kind and rank. The saved numbers are not used.
+        int[] intPlaces = MatchSchemas(snapshot.IntSchemas, _intSchemas);
+        int[] strPlaces = MatchSchemas(snapshot.StrSchemas, _strSchemas);
 
         // 2. Rebuild brand-new CharacterRecord instances stamped with the current _cowEpoch.
         _characters.Clear();
@@ -121,10 +99,10 @@ public sealed partial class CharacterStore
             for (int i = 0; i < saved.IntSlots.Length; i++)
             {
                 CharacterIntSlotSaveState entry = saved.IntSlots[i];
-                if ((uint)entry.DenseIndex < (uint)intCount)
+                if ((uint)entry.DenseIndex < (uint)intPlaces.Length && intPlaces[entry.DenseIndex] is int place && place >= 0)
                 {
-                    intSlots[entry.DenseIndex] = [.. entry.Values];
-                    intEpochs[entry.DenseIndex] = _cowEpoch;
+                    intSlots[place] = [.. entry.Values];
+                    intEpochs[place] = _cowEpoch;
                 }
             }
 
@@ -133,10 +111,10 @@ public sealed partial class CharacterStore
             for (int i = 0; i < saved.StrSlots.Length; i++)
             {
                 CharacterStrSlotSaveState entry = saved.StrSlots[i];
-                if ((uint)entry.DenseIndex < (uint)strCount)
+                if ((uint)entry.DenseIndex < (uint)strPlaces.Length && strPlaces[entry.DenseIndex] is int place && place >= 0)
                 {
-                    strSlots[entry.DenseIndex] = [.. entry.Values];
-                    strEpochs[entry.DenseIndex] = _cowEpoch;
+                    strSlots[place] = [.. entry.Values];
+                    strEpochs[place] = _cowEpoch;
                 }
             }
 
@@ -150,6 +128,34 @@ public sealed partial class CharacterStore
                 CowEpoch = _cowEpoch,
             });
         }
+    }
+
+    /// <summary>For each saved array, its place among the live ones, or -1. A saved size that a script set at run
+    /// time is taken over.</summary>
+    private int[] MatchSchemas(CharacterSlotSchema[] saved, List<CharacterSlotSchema> live)
+    {
+        var places = new int[saved.Length];
+        for (int i = 0; i < saved.Length; i++)
+        {
+            CharacterSlotSchema old = saved[i];
+            places[i] = -1;
+            if (!_schemasByName.TryGetValue(old.Name, out CharacterSlotSchema? now)
+                || now.ValueKind != old.ValueKind || now.SubRank != old.SubRank)
+            {
+                continue;
+            }
+
+            places[i] = now.DenseCharaVarIndex;
+            if (now.Dim0 != old.Dim0 || now.Dim1 != old.Dim1 || now.Dim2 != old.Dim2)
+            {
+                CharacterSlotSchema resized = now with { Dim0 = old.Dim0, Dim1 = old.Dim1, Dim2 = old.Dim2 };
+                live[now.DenseCharaVarIndex] = resized;
+                _schemasByName[resized.Name] = resized;
+                _slotLookup[resized.GlobalSlotId] = resized;
+            }
+        }
+
+        return places;
     }
 
     /// <summary>

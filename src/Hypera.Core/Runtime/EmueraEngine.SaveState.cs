@@ -1,6 +1,8 @@
 using Hypera.Audio;
 using Hypera.Bytecode;
+using Hypera.Localization;
 using Hypera.Persistence;
+using Hypera.Plugins;
 using Hypera.Rendering;
 
 namespace Hypera.Runtime;
@@ -79,6 +81,7 @@ public sealed partial class EmueraEngine
             LineNumber = lineNumber,
             DayValue = dayValue,
             UncompressedPayloadBytes = 0L,
+            Plugins = PluginStamp.Of(Module),
         };
 
         var payload = new EngineSaveStatePayload
@@ -134,6 +137,20 @@ public sealed partial class EmueraEngine
         }
 
         EngineSaveStatePayload payload = state.RequirePayload();
+
+        CallFrameSaveState[] modalFrames = payload.SystemFlow.SuspendedModalState?.SavedCallStack ?? [];
+        if ((payload.CallStack.Any(static f => f.Owner >= 0) || modalFrames.Any(static f => f.Owner >= 0))
+            && PluginStamp.DescribeDifference(state.Metadata.Plugins, PluginStamp.Of(Module)) is { } difference)
+        {
+            return SaveStateRestoreResult.Failure(
+                SaveStateRestoreFailureReason.PluginMismatch,
+                HyperaLocalizer.Default.Format(
+                    "diag.savestate_plugin_mismatch",
+                    cultureCode: null,
+                    "This save state was made inside plugin code, so it needs the same plugins. {0}",
+                    difference),
+                state.Metadata);
+        }
 
         if (!ValidateCallFramesAgainstModule(payload.CallStack, out string? validationError) ||
             !ValidateEventCursorsAgainstModule(payload.EventStack, out validationError) ||
@@ -372,25 +389,23 @@ public sealed partial class EmueraEngine
 
     private bool ValidateCallFramesAgainstModule(CallFrameSaveState[] frames, out string? error)
     {
-        int fnCount = Module.Functions.Length;
-        int gameFnCount = Module.GameModule.Functions.Length;
         for (int i = 0; i < frames.Length; i++)
         {
             CallFrameSaveState fr = frames[i];
-            if ((uint)fr.FunctionId >= (uint)fnCount)
+
+            // A frame's number is the one its function has in its owner's own file.
+            PluginUnit? owner = fr.Owner >= 0 && fr.Owner < Module.Linked?.Units.Length ? Module.Linked.Units[fr.Owner] : null;
+            int count = owner?.Package.Module.Functions.Length ?? Module.GameModule.Functions.Length;
+            if (fr.Owner >= 0 != owner is not null || (uint)fr.FunctionId >= (uint)count)
             {
-                error = $"Call frame {i} references out-of-range function ID {fr.FunctionId} (module has {fnCount} functions).";
+                error = $"Call frame {i} references out-of-range function ID {fr.FunctionId} (its file has {count} functions).";
                 return false;
             }
 
-            FunctionDescriptor function = Module.Functions[fr.FunctionId];
-
-            // Ids above the game's belong to plugins and move when the set of plugins changes, and a saved
-            // program counter only means something in the code it was taken from.
-            if (function.Segment?.Owner?.Package.Fingerprint != fr.PluginFingerprint
-                || (fr.FunctionId >= gameFnCount && !string.Equals(function.Name, fr.FunctionName, StringComparison.Ordinal)))
+            FunctionDescriptor function = Module.Functions[fr.FunctionId + (owner?.FunctionBase ?? 0)];
+            if (owner is not null && !string.Equals(owner.ShortName(function.Name), fr.FunctionName, StringComparison.Ordinal))
             {
-                error = $"Call frame {i} was running '{fr.FunctionName}', which the enabled plugins do not provide.";
+                error = $"Call frame {i} was running '{fr.FunctionName}', which plugin '{owner.Id}' does not have at number {fr.FunctionId}.";
                 return false;
             }
 
@@ -408,7 +423,8 @@ public sealed partial class EmueraEngine
 
     private bool ValidateEventCursorsAgainstModule(EventDispatchCursorSaveState[] cursors, out string? error)
     {
-        int fnCount = Module.Functions.Length;
+        // Events are the game's, and keep their numbers.
+        int fnCount = Module.GameModule.Functions.Length;
         for (int i = 0; i < cursors.Length; i++)
         {
             EventDispatchCursorSaveState cursor = cursors[i];

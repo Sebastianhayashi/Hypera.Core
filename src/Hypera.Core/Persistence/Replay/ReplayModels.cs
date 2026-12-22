@@ -46,6 +46,8 @@ public enum ReplayEventKind : byte
     AsyncTaskCompleted = 0x80,
     HttpResponseChunk = 0x81,
     WebSocketFrame = 0x82,
+    AsyncWaitTimedOut = 0x83,
+    RequestSent = 0x84,
 }
 
 /// <summary>
@@ -214,7 +216,7 @@ public sealed record ReplayFaultSummary
 /// </summary>
 public sealed record ReplayHeader
 {
-    public const ushort CurrentFormatVersion = 1;
+    public const ushort CurrentFormatVersion = 2;
 
     public ushort FormatVersion { get; init; } = CurrentFormatVersion;
     public string EngineProtocolVersion { get; init; } = "4.2.0";
@@ -223,6 +225,12 @@ public sealed record ReplayHeader
     public long GameCode { get; init; }
     public string ModuleFingerprint { get; init; } = string.Empty;
     public string? PackageFingerprint { get; init; }
+    /// <summary>The plugins that were linked, in order; null in a replay of an older Hypera.</summary>
+    public IReadOnlyList<PluginStamp>? Plugins { get; init; }
+
+    /// <summary>What <c>HPR_ENV_*</c> read while recording; null in a replay of an older Hypera.</summary>
+    public HyperaEnvironment? Environment { get; init; }
+
     public long InitialRandomSeed { get; init; }
     public bool UseNewRandom { get; init; }
     public bool StartsFromSnapshot { get; init; }
