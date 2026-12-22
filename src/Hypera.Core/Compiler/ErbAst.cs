@@ -228,6 +228,11 @@ public sealed class ResolvedVariable
     /// </summary>
     public bool IsSetByGame { get; init; }
 
+    /// <summary>Where a <c>#DIM</c> declares it, for errors about the declaration; unset for built-in variables.</summary>
+    public SourceSpan DeclaredAt { get; init; }
+
+    public string? DeclaredIn { get; init; }
+
     /// <summary>One of the engine's own variables, not one that the game declared.</summary>
     public bool IsEngineBuiltin { get; init; }
 

@@ -593,6 +593,8 @@ public sealed partial class ErhCompiler
 
         return new ResolvedVariable
         {
+            DeclaredAt = lineSpan,
+            DeclaredIn = line.FilePath,
             Name = varName,
             OwnerFunctionName = isPrivate ? ownerFunction?.Name : null,
             SlotId = -1,

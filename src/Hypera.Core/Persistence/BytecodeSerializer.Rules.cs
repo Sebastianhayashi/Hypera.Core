@@ -4,6 +4,7 @@ using Hypera.Bytecode;
 using Hypera.Compiler;
 using Hypera.Configuration;
 using Hypera.Localization;
+using System.Text;
 
 namespace Hypera.Persistence;
 
@@ -84,6 +85,31 @@ public static partial class BytecodeSerializer
                 && (v.IsConst || v.Scope == VariableScopeKind.Constant))
             {
                 return Say("diag.heb.builtin_declaration", v.Name);
+            }
+        }
+
+        foreach (string text in (module.StringConstants.IsDefault ? [] : module.StringConstants)
+            .Concat((module.Functions.IsDefault ? [] : module.Functions).Select(static f => f.Name))
+            .Concat(variables.Select(static v => v.Name)))
+        {
+            if (text.Length > opts.MaxStringByteLength / 3 && Encoding.UTF8.GetByteCount(text) > opts.MaxStringByteLength)
+            {
+                return Say("diag.heb.text_too_long", string.Concat(text.AsSpan(0, 60), "..."), opts.MaxStringByteLength);
+            }
+        }
+
+        foreach ((string key, int count, int limit) in ((string, int, int)[])
+        [
+            ("diag.heb.too_many_instructions", module.Instructions.Length, opts.MaxInstructionCount),
+            ("diag.heb.too_many_functions", module.Functions.Length, opts.MaxFunctionCount),
+            ("diag.heb.too_many_variables", module.StaticVariables.Length, opts.MaxStaticVariableCount),
+            ("diag.heb.too_many_constants", module.StringConstants.Length + module.IntConstants.Length, opts.MaxConstantCount),
+            ("diag.heb.too_many_macros", module.DefinedMacros.Length, opts.MaxDefinedMacroCount),
+        ])
+        {
+            if (count > limit)
+            {
+                return Say(key, count, limit);
             }
         }
 
