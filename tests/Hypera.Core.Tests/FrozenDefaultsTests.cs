@@ -6,6 +6,7 @@ using Hypera.Compiler;
 using Hypera.Configuration;
 using Hypera.Data;
 using Hypera.Runtime;
+using System.Text.RegularExpressions;
 using Hypera.VirtualFs;
 using Hypera.Tests.Compiler;
 using Xunit;
@@ -227,6 +228,13 @@ public sealed class FrozenDefaultsTests
         {
             var vfs = new CompilerMemoryVfs().AddFile("emuera.config", $"内部で使用する東アジア言語:{language}\n");
             yield return $"code page {language} {ConfigLoader.Default.Load(vfs).RuntimeOptions.LanguageCodePage}";
+        }
+
+        // COM40 and the like are called by number.
+        foreach (string regex in new[] { "ComFuncRegex", "ComAbleFuncRegex", "AblUpFuncRegex" })
+        {
+            var pattern = (Regex)typeof(SymbolTable).GetMethod(regex, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, null)!;
+            yield return $"{regex} {pattern} {pattern.Options & RegexOptions.IgnoreCase}";
         }
 
         // A CSV file of a package without a byte order mark is read as Japanese or Chinese by what its bytes allow.

@@ -1,3 +1,6 @@
+AblUpFuncRegex ^ABLUP\d+$ IgnoreCase
+ComAbleFuncRegex ^COM_ABLE\d+$ IgnoreCase
+ComFuncRegex ^COM\d+$ IgnoreCase
 EventFunctionNames EVENTBUY
 EventFunctionNames EVENTCOM
 EventFunctionNames EVENTCOMEND

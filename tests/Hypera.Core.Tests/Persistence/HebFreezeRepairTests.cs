@@ -197,8 +197,27 @@ public sealed class HebFreezeRepairTests : IDisposable
         }
         else
         {
-            Assert.Throws<InvalidDataException>(() => Play(vfs));
+            Assert.Contains("game.heb", Assert.Throws<InvalidDataException>(() => Play(vfs)).Message, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void DamagedBytecodeInAPackage_IsAnErrorAndNeverTheSource()
+    {
+        byte[] heb = BytecodeSerializer.Serialize(Compile("@SYSTEM_TITLE\nPRINTL compiled\nQUIT\n"));
+        var bytes = new MemoryStream();
+        HepPackageWriter.PackEntries(
+            [("ERB/MAIN.ERB", "@SYSTEM_TITLE\nPRINTL source\nQUIT\n"u8.ToArray()), ("game.heb", heb)],
+            bytes, compress: false, includesPrebuiltBytecode: true);
+        byte[] package = bytes.ToArray();
+        package[package.AsSpan().IndexOf(heb) + heb.Length - 1] ^= 1;
+        string path = Path.Combine(_work, "damaged.hep");
+        File.WriteAllBytes(path, package);
+
+        using var vfs = new HepArchiveVfs(path);
+        InvalidDataException error = Assert.Throws<InvalidDataException>(() => Play(vfs));
+
+        Assert.Contains("game.heb", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Modules that compile, or compiled with an older engine, and that no reader would take.</summary>
