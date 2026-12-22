@@ -225,9 +225,11 @@ public sealed partial class ErbProjectCompiler
             return true;
         }
 
+        // Only a mistake that no game from before 6.0 can contain. Every other one lets the game open, as it always did,
+        // and stops it at the line.
         private bool IsNeverPutOff(int prevDiagCount) =>
             !_options.CompatiErrorLine
-            && _diagnostics.AnyFrom(prevDiagCount, static d => d.MessageKey is StrFormParser.PercentSignKey or ExpressionParser.TooManyArgumentsKey);
+            && _diagnostics.AnyFrom(prevDiagCount, static d => d.MessageKey == ExpressionParser.TooManyArgumentsKey);
 
         private static bool IsForceSetArgOrStructuralInstruction(BuiltinInstructionSpec spec) =>
             (spec.Traits & InstructionTraitFlags.ForceSetArg) != 0
