@@ -1,3 +1,4 @@
+using Hypera.Bytecode;
 using Hypera.Compiler;
 using Hypera.Configuration;
 using Hypera.Diagnostics;
@@ -40,14 +41,33 @@ public class FunctionNameReachabilityTests
     {
         // Every other name is defined too, so that a name inside another one is told apart.
         string others = string.Concat(Names.Where(n => n != name).Select(n => $"@{n}\nPRINTL wrong\n"));
-        foreach (string call in Calls(name))
+        string function = $"@{name}\nPRINTL in\nRETURN 7\n";
+        string[] calls = [.. Calls(name)];
+        foreach (string call in calls)
         {
-            string script = $"@SYSTEM_TITLE\n{call}\nPRINTFORML {{RESULT}}\nQUIT\n@{name}\nPRINTL in\nRETURN 7\n{others}";
+            // Each way of calling must keep the body by itself.
+            CompilationResult result = new ErbProjectCompiler(CompilerOptions.Default).CompileProject(
+                new CompilerMemoryVfs().AddFile("ERB/MAIN.ERB", $"@SYSTEM_TITLE\n{call}\nQUIT\n{function}{others}"), throwOnError: false);
 
-            (string kept, bool compiled) = Run(script, leaveOut: false);
-            (string left, bool compiledToo) = Run(script, leaveOut: true);
+            Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+            Assert.True(
+                (result.Module.Functions.First(f => f.Name == name).Attributes & FunctionAttributes.BodyOmitted) == 0, call);
+        }
 
-            Assert.True(compiled == compiledToo && kept == left, $"{call}\nkept:     {kept}\nleft out: {left}");
+        // And all of them in one game, each from a function of its own, so that a JUMP comes back.
+        string script = "@SYSTEM_TITLE\n"
+            + string.Concat(calls.Select((_, i) => $"CALL CASE_{i}\nPRINTFORML {{RESULT}}\n"))
+            + "QUIT\n" + string.Concat(calls.Select((call, i) => $"@CASE_{i}\n{call}\n")) + function + others;
+
+        (string kept, bool compiled) = Run(script, leaveOut: false);
+        (string left, bool compiledToo) = Run(script, leaveOut: true);
+
+        Assert.True(compiled && compiledToo);
+        Assert.Equal(kept, left);
+        // A name that begins with @ is not reached by writing it, with or without the option.
+        if (!name.StartsWith('@'))
+        {
+            Assert.Contains("in", left);
         }
     }
 
