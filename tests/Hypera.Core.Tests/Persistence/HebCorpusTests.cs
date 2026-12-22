@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 
 namespace Hypera.Tests.Persistence;
 
+[Collection(nameof(LargeGames))]
 public sealed class HebCorpusTests
 {
     [Fact]

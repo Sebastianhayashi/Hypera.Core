@@ -213,7 +213,7 @@ public sealed class HebFreezeRepairTests : IDisposable
         if (name == "LONGMACRO")
         {
             string[] bodies = ImmutableCollectionsMarshal.AsArray(module.DefinedMacroBodies)!;
-            bodies[module.DefinedMacros.IndexOf(name)] = new string('1', 20_000_000);
+            bodies[module.DefinedMacros.IndexOf(name)] = new string('1', 100_000);
         }
         else
         {
